@@ -185,6 +185,11 @@ step_engine() {
   grep -E '^export (ENABLE_JAVA|DISABLE_SCRIPTING|ENABLE_PYTHON|ENABLE_PDFIMPORT|ENABLE_COINMP|WITH_WEBDAV|ENABLE_CURL|ENABLE_LIBCMIS|ENABLE_NSS|ANDROID_APP_ABI|BUILD_TYPE)=' \
     "$eng/config_host.mk" > "$LOGS/engine-config-summary.txt" || true
   log "Building engine"
+  # NSPR (inside the NSS external) is configured with host == target for Android,
+  # so without HOST_CC it builds its host helper program config/now with the NDK
+  # compiler and then cannot run it ("now: Syntax error"). Give it the build
+  # machine's compiler.
+  export HOST_CC=${HOST_CC:-gcc} HOST_CFLAGS=${HOST_CFLAGS:--O2} HOST_LDFLAGS=${HOST_LDFLAGS:-}
   set +e
   run_until_deadline make -C "$eng" 2>&1 | tee "$LOGS/engine-make.log" | grep --line-buffered -v -E '^\[(C|CXX|build) '
   local rc=${PIPESTATUS[0]}

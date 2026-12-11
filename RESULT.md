@@ -91,6 +91,9 @@ Pending the build's `LICENSE.html`; known up front:
   EmojiOne CC-BY-4.0), spelling dictionaries (dict-en/de/es/fr/pt-BR: mixed,
   some GPL/LGPL options — review before shipping).
 
-## Problems
+## Problems and fixes (CI attempts)
 
-None yet.
+| # | Run | Failed at | Cause | Fix |
+|---|---|---|---|---|
+| 1 | [48830786921](https://github.com/reddy0852/lockleaf-office-engine/actions/runs/48830786921) | host tool check, 3 min | script looked for a `libtool` binary; Ubuntu's libtool package only has `libtoolize` | check `libtoolize` |
+| 2 | [48831493985](https://github.com/reddy0852/lockleaf-office-engine/actions/runs/48831493985) | engine `make`, external NSS, 17 min | NSPR's configure sees host == target (both `aarch64-unknown-linux-android`, because the engine passes autoconf-style `--host`), so `HOST_CC` defaults to the NDK clang; NSPR's host helper `config/now` is built for Android and cannot run on the build machine (`now: Syntax error: "(" unexpected`, then `coreconf/rules.mk:183: *** multiple target patterns`). (The `../configure: line 3258: -E: command not found` line comes from upstream's `nss-android.patch.1` writing `CPP="$CC" -E`; harmless.) | export `HOST_CC=gcc HOST_CFLAGS=-O2` for the engine build |
