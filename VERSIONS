@@ -1,0 +1,35 @@
+# Pinned inputs for the Lockleaf office engine build. Sourced by scripts/build.sh.
+# Every source is verified by commit hash or checksum before it is used (S-62).
+
+# Collabora Online monorepo (Gerrit). Since 2026 the Collabora fork of LibreOffice core
+# ("engine") lives in engine/ of the same repository, so one commit pins the matching
+# pair: LibreOffice core (Collabora co-26.04 branch) + Collabora Online (browser UI, kit,
+# android/ library). Tag cp-26.04.6-4 = newest stable release tag on distro/collabora/co-26.04
+# at the time of pinning (2026-12-11). GitHub's CollaboraOnline/online mirror is stale.
+COOL_REPO=https://gerrit.collaboraoffice.com/online
+COOL_TAG=cp-26.04.6-4
+COOL_COMMIT=be92144d0a4c68008152345708016caae83c8cc4
+# git tree hash of engine/ (LibreOffice core) at COOL_COMMIT; checked after checkout.
+ENGINE_TREE=338d884aa6a55fe6fd4bb5faaa9fc665c379910c
+
+# POCO 1.15.4 and zstd 1.6.0 (and every other bundled external library) come from
+# engine/download.lst at COOL_COMMIT and are checked by SHA-256 by the engine's own fetch.
+
+# Android toolchain (versions required by android/lib/build.gradle at COOL_COMMIT).
+CMDLINE_TOOLS_URL=https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip
+# SHA-1 as published by Google in repository2-3.xml (Google publishes no SHA-256 for it).
+CMDLINE_TOOLS_SHA1=004febf4fc1c08a429c3a8bb9811ce5b48c69652
+ANDROID_NDK=29.0.14206865
+ANDROID_BUILD_TOOLS=37.0.0
+ANDROID_PLATFORM=android-37.0
+ANDROID_CMAKE=3.22.1
+ANDROID_ABI=arm64-v8a
+# sdkmanager verifies each SDK package against Google's repository manifest.
+
+# Gradle wrapper distribution used by android/ (gradle-9.5.0-all.zip); we add
+# distributionSha256Sum to the wrapper properties before running it.
+GRADLE_DIST_SHA256=a3c4ba4aca8f0075688b9c5b18939fd28e8cb4357c227da5c1d9f38343791439
+
+# Host tools (CI pins these through setup-node / setup-java).
+NODE_MAJOR=22
+JDK_MAJOR=21

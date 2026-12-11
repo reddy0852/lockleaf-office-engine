@@ -1,0 +1,194 @@
+# Builds the Lockleaf office engine (arm64-v8a) with scripts/build.sh.
+# A cold build does not fit the 6-hour job limit, so the build stops itself
+# before the limit, saves ccache, and the "continue" job dispatches the next
+# run (at most `chain` times); each run continues from the cache.
+name: build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'tools/fetch-office-engine.ps1']
+  workflow_dispatch:
+    inputs:
+      chain:
+        description: 'How many follow-up runs may be dispatched automatically if this one stops at the time limit'
+        required: false
+        default: '3'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-build
+  cancel-in-progress: false
+
+env:
+  WORK: ${{ github.workspace }}/_work
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    outputs:
+      incomplete: ${{ steps.build.outputs.incomplete }}
+      complete: ${{ steps.build.outputs.complete }}
+    steps:
+      - name: Set deadline (stop building after 300 min, leaving time to save the cache)
+        run: echo "BUILD_DEADLINE=$(( $(date +%s) + 300*60 ))" >> "$GITHUB_ENV"
+
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6 # v2.0.0
+        with:
+          tool-cache: false
+          android: true        # we install the pinned SDK/NDK ourselves
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: true
+          swap-storage: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
+      - name: Cache keys
+        id: keys
+        run: |
+          echo "inputs=${{ hashFiles('VERSIONS', 'config/**', 'patches/**') }}" >> "$GITHUB_OUTPUT"
+          echo "download=$(sha256sum VERSIONS | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore external tarballs
+        id: tarballs
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.WORK }}/tarballs
+          key: tarballs-${{ steps.keys.outputs.download }}
+
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.WORK }}/ccache
+          key: ccache-${{ steps.keys.outputs.inputs }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ steps.keys.outputs.inputs }}-
+            ccache-
+
+      - name: Disk before build
+        run: df -h / "$GITHUB_WORKSPACE"; free -m; nproc
+
+      - name: Build
+        id: build
+        env:
+          INSTALL_DEPS: '1'
+          CCACHE_MAXSIZE: 5G
+        run: |
+          set +e
+          bash scripts/build.sh all
+          rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          if [ "$rc" = 75 ]; then echo "incomplete=true" >> "$GITHUB_OUTPUT"; fi
+          if [ "$rc" = 0 ]; then echo "complete=true" >> "$GITHUB_OUTPUT"; fi
+          df -h /
+          exit "$rc"
+
+      - name: Save external tarballs
+        if: always() && steps.tarballs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.WORK }}/tarballs
+          key: tarballs-${{ steps.keys.outputs.download }}
+
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.WORK }}/ccache
+          key: ccache-${{ steps.keys.outputs.inputs }}-${{ github.run_id }}
+
+      - name: Collect logs
+        if: always()
+        run: |
+          mkdir -p logs-out
+          cp -r "$WORK/logs/." logs-out/ 2>/dev/null || true
+          # keep only the tail of very large logs
+          for f in logs-out/*.log; do [ -f "$f" ] && tail -n 3000 "$f" > "$f.tmp" && mv "$f.tmp" "$f"; done
+          for f in "$WORK"/src/engine/config.log "$WORK"/src/config.log; do
+            [ -f "$f" ] && cp "$f" "logs-out/$(basename "$(dirname "$f")")-config.log" || true
+          done
+          true
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-${{ github.run_id }}
+          path: logs-out
+          retention-days: 30
+
+      - name: Upload engine package
+        if: steps.build.outputs.complete == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: engine-package
+          path: |
+            ${{ env.WORK }}/out/*.zip
+            ${{ env.WORK }}/out/SHA256SUMS
+            ${{ env.WORK }}/out/SIZES.md
+          retention-days: 30
+          compression-level: 0
+
+  continue:
+    needs: build
+    if: always() && needs.build.outputs.incomplete == 'true' && (inputs.chain || '3') != '0'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch the next run (continues from ccache)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHAIN: ${{ inputs.chain || '3' }}
+        run: |
+          next=$(( CHAIN - 1 ))
+          gh workflow run build.yml -R "$GITHUB_REPOSITORY" --ref main -f chain="$next"
+
+  release:
+    needs: build
+    if: needs.build.outputs.complete == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: engine-package
+          path: pkg
+      - name: Verify and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd pkg
+          sha256sum -c SHA256SUMS
+          tag="engine-v0.1-${GITHUB_SHA::7}"
+          {
+            echo "Office engine build for Lockleaf (arm64-v8a), built by run ${GITHUB_RUN_ID} from ${GITHUB_SHA}."
+            echo
+            echo "Not affiliated with Collabora Productivity or The Document Foundation. MPL-2.0; see licenses/ inside the zip."
+            echo
+            cat SIZES.md
+          } > notes.md
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists; not overwriting."
+          else
+            gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "$tag" --notes-file notes.md ./*.zip SHA256SUMS
+          fi

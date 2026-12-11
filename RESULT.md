@@ -1,0 +1,96 @@
+# RESULT: office engine build (p0-08a, part 1)
+
+Status: **in progress** (filled in from CI runs; see "Runs").
+
+## Pinned sources
+
+| Input | Pin | Verified by |
+|---|---|---|
+| Collabora Online monorepo (`https://gerrit.collaboraoffice.com/online`) | tag `cp-26.04.6-4`, commit `be92144d0a4c68008152345708016caae83c8cc4` (2026-12-08) | commit hash + `engine/` tree hash `338d884a…` checked by `build.sh` |
+| LibreOffice core (Collabora branch, co-26.04) | `engine/` of the same commit | same |
+| POCO 1.15.4, zstd 1.6.0 and all other bundled libraries | `engine/download.lst` at that commit | SHA-256 in `download.lst` (engine fetch) |
+| Android NDK / build-tools / platform / CMake | 29.0.14206865 / 37.0.0 / android-37.0 / 3.22.1 | `sdkmanager` (Google manifest checksums); cmdline-tools zip SHA-1 |
+| Gradle wrapper distribution | gradle-9.5.0-all.zip | `distributionSha256Sum` added before use |
+
+Why this pair: since 2026 Collabora keeps its LibreOffice core fork inside the
+Online repository as `engine/` (Gerrit monorepo; the GitHub mirror is stale),
+so one tag pins a core/Online pair that Collabora builds and releases together.
+`cp-26.04.6-4` is the newest release tag on the stable `distro/collabora/co-26.04`
+branch at the time of pinning; `main` is development. POCO and zstd are now
+built by the engine for the Android ABI (no separate cross-build).
+
+## Engine configuration (`config/autogen.input.in`)
+
+Starts from upstream `distro-configs/CPAndroidAarch64` + `CPAndroidCommon`
+(inlined so we can change it), with:
+
+| Option | Why |
+|---|---|
+| `--without-java` | S-20 / S-106: no Java UNO, no Java scripting |
+| `--disable-scripting` | S-07 / S-106: no Basic, BeanShell, JavaScript scripting providers; macros cannot run |
+| `--disable-python`, `--disable-librelogo` | no Python scripting (already off for Android upstream) |
+| `--without-webdav`, `--without-krb5`, `--without-gssapi` | no WebDAV/HTTP document access (S-08, S-100) |
+| `--disable-pdfimport` | removes Poppler (GPL); Lockleaf has its own PDF viewer |
+| `--disable-coinmp` | CoinMP is EPL-1.0 (not on the doc 03 allow-list); Calc solver not needed |
+| `--with-vendor=Lockleaf` | no Collabora vendor string |
+| dropped `INCLUDE:Langs` | UI languages need the separate translations repo; en-US only for the spike |
+| `--enable-ccache-shared` | content-hashed compiler check so ccache survives fresh checkouts on CI |
+
+Not available as options in this engine (Collabora removed them, nothing to
+disable): online update (`--disable-online-update`), crash reporting
+(`--disable-breakpad`), extension update. Runtime settings for p0-08b: macro
+security level "very high" with no trusted locations, link updates "never",
+no author name in the profile (S-105..S-107).
+
+Online configure: `--enable-androidapp --with-android-abi=arm64-v8a
+--disable-branding --with-app-name=Lockleaf --with-vendor=Lockleaf`. Feedback,
+welcome, infobar and help URLs are empty by default (features off).
+
+## Network features found (status)
+
+| Feature | Where | Status |
+|---|---|---|
+| Online help links (`help.collaboraoffice.com`) | browser UI | **off**: `--with-help-url` not set, help buttons hidden |
+| User feedback popup | browser UI, `FEEDBACK_URL` | **off**: empty URL |
+| Welcome / release-notes slideshow | browser UI, `WELCOME_URL` | **off**: empty URL; local `welcome.svg` only |
+| Infobar (remote banner) | browser UI, `INFOBAR_URL` | **off**: empty URL |
+| About / product info link (`INFO_URL`, default collaboraoffice.org) | browser UI about dialog | **patch later**: replace with Lockleaf About (S-100) |
+| AI assistant / AI chat sidebar (OpenAI, Mistral, Groq, Together endpoints) | `Control.AIChatSidebar.ts`, `Notebookbar.AIAssistantTab.ts` | **remove in fork** (S-100); not reachable without server config, but code ships |
+| Zotero citations (`api.zotero.org`) | `Control.Zotero.js`, Writer References tab | **remove in fork** |
+| Electronic signature (eID Easy, `id.eideasy.com`) | `Control.ESignature.ts` | **remove in fork** |
+| WOPI / server connection, document sharing, remote templates | `Map.WOPI.js`, `ServerConnectionService.ts` | unused on mobile (fake socket), **remove / block** with WebView intercept (S-100) |
+| "Rate this app" (Play Store / web link) | `android/lib/.../RateAppController.java` | **not used**: Lockleaf does not use Collabora's Java activity; drop |
+| Hyperlink clicks open external browser (`HYPERLINK` message) | `LOActivity.java` | **not used** (our own bridge, S-101); our bridge must not open URLs |
+| WebView remote debugging | `LOActivity.java`, `SlideShowActivity.java` | debug-only in our shell (S-102) |
+| R8 keep-annotations from `storage.googleapis.com` | `android/build.gradle` | build-time only |
+| WebDAV / CMIS / HTTP UCB in core | engine | **off** (`--without-webdav`; CMIS off on Android) |
+| Linked images / OLE / DDE / external data | engine | runtime config in p0-08b (S-107) |
+| Online update check, crash reporter | engine | **not built** (no such options in this engine) |
+
+## Sizes
+
+Pending first complete build.
+
+## Build time, runs, peak disk / RAM
+
+Pending.
+
+## Licences of bundled components
+
+Pending the build's `LICENSE.html`; known up front:
+
+- Collabora Online (browser UI, kit, Android lib): MPL-2.0.
+- LibreOffice core (engine): MPL-2.0; some older files dual MPL/LGPL-3.0+
+  (`COPYING.LGPL` in the tree) — usable under MPL.
+- POCO: BSL-1.0. zstd: BSD-3-Clause. NSS/NSPR: MPL-2.0. SQLite: public domain.
+- Poppler (GPL): **excluded** (`--disable-pdfimport`). CoinMP (EPL-1.0): **excluded**.
+- To check from the build: hunspell / hyphen / graphite (tri-licence, pick MPL),
+  cairo (LGPL-2.1 or MPL-1.1, pick MPL), liblangtag (LGPL-3 or MPL-2.0),
+  redland/raptor/rasqal (LGPL-2.1 or Apache-2.0), librevenge & import filters
+  (MPL-2.0 / LGPL), freetype (FTL or GPL-2, pick FTL), fonts (OFL-1.1;
+  EmojiOne CC-BY-4.0), spelling dictionaries (dict-en/de/es/fr/pt-BR: mixed,
+  some GPL/LGPL options — review before shipping).
+
+## Problems
+
+None yet.

@@ -1,0 +1,8 @@
+# build work directory (sources, SDK, ccache, outputs)
+/_work/
+/out/
+/logs-out/
+*.zip
+*.aar
+*.so
+*.tar.*
