@@ -21,3 +21,6 @@
 --without-gssapi
 --disable-pdfimport
 --disable-coinmp
+--disable-curl
+--disable-libcmis
+--disable-python-compute

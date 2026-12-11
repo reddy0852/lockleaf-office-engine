@@ -1,0 +1,13 @@
+diff --git a/engine/configure.ac b/engine/configure.ac
+index 275cef55b..a5902e318 100644
+--- a/engine/configure.ac
++++ b/engine/configure.ac
+@@ -1237,7 +1237,7 @@ linux-android*)
+     test_system_freetype=no
+     test_webdav=no
+     enable_mpl_subset=yes
+-    enable_coinmp=yes
++    test -n "$enable_coinmp" || enable_coinmp=yes
+     enable_python=no
+     _os=Android
+     ;;

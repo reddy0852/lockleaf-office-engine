@@ -202,6 +202,14 @@ step_engine() {
   fi
   grep -E '^export (ENABLE_JAVA|DISABLE_SCRIPTING|ENABLE_PYTHON|ENABLE_PDFIMPORT|ENABLE_COINMP|WITH_WEBDAV|ENABLE_CURL|ENABLE_LIBCMIS|ENABLE_NSS|ANDROID_APP_ABI|BUILD_TYPE)=' \
     "$eng/config_host.mk" > "$LOGS/engine-config-summary.txt" || true
+  # Guard (S-07, S-08, S-20, doc 03): refuse a configuration that would bundle
+  # scripting, network clients or licences outside the allow-list.
+  local bt bad=""
+  bt=" $(sed -n 's/^export BUILD_TYPE=//p' "$eng/config_host.mk") "
+  for f in SCRIPTING PYTHON PYTHON_COMPUTE JAVA CURL LIBCMIS COINMP LPSOLVE POPPLER; do
+    case "$bt" in *" $f "*) bad="$bad $f";; esac
+  done
+  [ -z "$bad" ] || die "engine configuration enables forbidden features:$bad"
   log "Building engine"
   # NSPR (inside the NSS external) is configured with host == target for Android,
   # so without HOST_CC it builds its host helper program config/now with the NDK
