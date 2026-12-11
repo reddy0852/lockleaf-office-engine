@@ -117,6 +117,24 @@ step_deps() {
   ccache -z >/dev/null
 }
 
+# ---------------------------------------------------------------- make
+step_make() {
+  local prefix=$WORK/tools/make-4.4.1
+  if [ ! -x "$prefix/bin/make" ]; then
+    log "Building GNU make 4.4.1"
+    local tgz=$WORK/tools/make-4.4.1.tar.gz
+    mkdir -p "$WORK/tools"
+    curl -fsSL --retry 3 -o "$tgz" "$GNU_MAKE_URL"
+    echo "$GNU_MAKE_SHA256  $tgz" | sha256sum -c -
+    rm -rf "$WORK/tools/make-src"; mkdir -p "$WORK/tools/make-src"
+    tar -xzf "$tgz" -C "$WORK/tools/make-src" --strip-components=1
+    (cd "$WORK/tools/make-src" && ./configure -q --prefix="$prefix" --without-guile && ./build.sh >/dev/null && ./make install >/dev/null)
+    rm -rf "$WORK/tools/make-src" "$tgz"
+  fi
+  export PATH="$prefix/bin:$PATH"
+  make --version | head -1
+}
+
 # ---------------------------------------------------------------- sdk
 step_sdk() {
   if [ -f "$NDK/source.properties" ] && [ -d "$SDK/platforms/$ANDROID_PLATFORM" ] \
@@ -302,11 +320,12 @@ main() {
     deps) step_deps ;;
     sdk) step_sdk ;;
     fetch) step_fetch ;;
-    engine) step_engine ;;
-    app) step_app ;;
-    package) step_package ;;
+    engine) step_make; step_engine ;;
+    app) step_make; step_app ;;
+    package) step_make; step_package ;;
     all)
       step_deps
+      step_make
       local t=$SECONDS; step_sdk; timing sdk $(( SECONDS - t ))
       t=$SECONDS; step_fetch; timing fetch $(( SECONDS - t ))
       step_engine

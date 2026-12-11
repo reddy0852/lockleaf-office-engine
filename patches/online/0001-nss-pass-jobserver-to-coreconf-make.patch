@@ -1,0 +1,13 @@
+diff --git a/engine/external/nss/ExternalProject_nss.mk b/engine/external/nss/ExternalProject_nss.mk
+index 77d3e11ed..ba0ea599d 100644
+--- a/engine/external/nss/ExternalProject_nss.mk
++++ b/engine/external/nss/ExternalProject_nss.mk
+@@ -152,7 +152,7 @@ $(call gb_ExternalProject_get_state_target,nss,build): \
+ 		$(call gb_ExternalExecutable_get_dependencies,python) \
+ 		$(SRCDIR)/external/nss/nsinstall.py
+ 	$(call gb_Trace_StartRange,nss,EXTERNAL)
+-	$(call gb_ExternalProject_run,build,\
++	+$(call gb_ExternalProject_run,build,\
+ 		$(if $(filter ANDROID FREEBSD LINUX MACOSX iOS,$(OS)),$(if $(filter X86_64,$(CPUNAME)),USE_64=1 CPU_ARCH=x86_64)) \
+ 		$(if $(filter AARCH64,$(CPUNAME)),USE_64=1 CPU_ARCH=aarch64) \
+ 		$(if $(filter POWERPC64,$(CPUNAME)),USE_64=1 CPU_ARCH=ppc64le) \
