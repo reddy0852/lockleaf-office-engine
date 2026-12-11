@@ -102,7 +102,7 @@ step_deps() {
       libssl-dev libcups2-dev libnss3-dev libkrb5-dev libltdl-dev
   fi
   for t in git make gcc g++ ccache curl unzip zip python3 perl bison flex gperf autoconf \
-           automake libtool pkg-config node npm java sha1sum sha256sum; do
+           automake libtoolize pkg-config node npm java sha1sum sha256sum; do
     command -v "$t" >/dev/null || die "missing host tool: $t (set INSTALL_DEPS=1 on Ubuntu)"
   done
   local nodev javav
