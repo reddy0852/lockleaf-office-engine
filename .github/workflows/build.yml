@@ -7,7 +7,7 @@ name: build
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'tools/fetch-office-engine.ps1']
+    paths-ignore: ['**.md', 'tools/**']
   workflow_dispatch:
     inputs:
       chain:
