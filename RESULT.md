@@ -69,11 +69,28 @@ welcome, infobar and help URLs are empty by default (features off).
 
 ## Sizes
 
-Pending first complete build.
+Release `engine-v0.1-39b24a4` (arm64-v8a, stripped; from the build's `SIZES.md`):
+
+| Item | Size |
+|---|---:|
+| `liblo-native-code.so` (LibreOffice core, all filters) | 179.8 MiB |
+| `libandroidapp.so` (Collabora kit) | 7.2 MiB |
+| NSS / NSPR / SQLite / libc++ `.so` files | 8.2 MiB |
+| **Native libraries total** | **195.2 MiB** |
+| Web UI (`assets/dist`; `bundle.js` 12.1 MiB, `l10n-all.js` 8.0 MiB) | 50.7 MiB |
+| Engine data (`assets/share`: filters, config, icons, dictionaries) | 32.6 MiB |
+| Fonts | 9.7 MiB |
+| Other assets | 3.4 MiB |
+| **Uncompressed total (on the phone)** | **292.1 MiB** |
+| **Release zip (estimate of the download)** | **111.1 MiB** |
+
+Download estimate is within the 150 MB `:office` module budget (doc 08). Trimming candidates for later: unused import filters in `liblo-native-code.so` (Visio, CorelDraw, Publisher, PageMaker, QuarkXPress, FreeHand, Apple iWork, e-book), `SANE`, `IODBC`, `DBCONNECTIVITY`, `AVMEDIA`; non-English strings in `l10n-all.js`; the Vintage and other presentation templates.
 
 ## Build time, runs, peak disk / RAM
 
-Pending.
+- Cold build (empty cache): 1 h 30 min in one run (run 4), 4-core `ubuntu-24.04` runner, 109 GB free disk.
+- Rebuild with a warm ccache after a patch change: **13 min 54 s** (run 8).
+- Peak disk / RAM: in each run's `build-logs` artifact.
 
 ## Licences of bundled components
 
@@ -102,3 +119,4 @@ Pending the build's `LICENSE.html`; known up front:
 | 5 | [48855954632](https://github.com/reddy0852/lockleaf-office-engine/actions/runs/48855954632) | GNU make download, 13 min | `ftp.gnu.org` unreachable from the runner (connect timeouts) | try `ftpmirror.gnu.org`, `mirrors.kernel.org`, then `ftp.gnu.org`, each with connect/max timeouts; same pinned SHA-256 |
 | 6 | [48955593955](https://github.com/reddy0852/lockleaf-office-engine/actions/runs/48955593955) | engine `make`, 9 min | `--disable-curl` is not supported on Android in this engine: `svl/Library_svl.mk` (for ANDROID) and `uui/Library_uui.mk` link the curl external unconditionally (`*** Library/libsvllo.a Library/libuuilo.a depend(s) on package curl which does not exist`) | keep curl (listed under network features: needs source patches in svl/uui and the curl users to remove); keep `--disable-libcmis`; guard no longer rejects CURL |
 | 7 | [48956719422](https://github.com/reddy0852/lockleaf-office-engine/actions/runs/48956719422) | engine link of `liblo-native-code.so`, 67 min | `engine/bin/lo-all-static-libs` lists the CoinMP static libraries for Android unconditionally, so with CoinMP disabled the link asks for `coinmp/Cbc/src/.libs/*.a` | `patches/online/0003-engine-android-link-coinmp-only-if-enabled.patch` (only list them when `ENABLE_COINMP` is set) |
+| 8 | [48963336376](https://github.com/reddy0852/lockleaf-office-engine/actions/runs/48963336376) | **succeeded** in 13 min 54 s (warm cache) | | release **`engine-v0.1-39b24a4`**: CoinMP, libcmis, Java, Python, scripting and Poppler off (checked in `engine-config-summary.txt`); curl stays (run 6) |
