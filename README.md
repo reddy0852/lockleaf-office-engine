@@ -3,7 +3,8 @@
 Reproducible build of the office editing engine used by **Lockleaf**, a free,
 offline, privacy-first document app for Android. The engine is the open-source
 Collabora Online mobile code (its Android library and browser editor UI) on top
-of Collabora's branch of LibreOffice core, built for `arm64-v8a` with Java,
+of Collabora's branch of LibreOffice core, built for `arm64-v8a` (phones) and
+`x86_64` (emulator, x86 Chromebooks; decision D-036) with Java,
 Python, macro scripting, WebDAV and PDF import (Poppler) turned off.
 
 This repository holds only scripts, pins, patches and results. It contains no
@@ -36,7 +37,8 @@ JDK 17+:
 ```bash
 git clone https://github.com/reddy0852/lockleaf-office-engine
 cd lockleaf-office-engine
-INSTALL_DEPS=1 bash scripts/build.sh          # all steps
+INSTALL_DEPS=1 bash scripts/build.sh          # all steps, arm64-v8a
+ANDROID_ABI=x86_64 WORK=$PWD/_work-x86_64 bash scripts/build.sh   # x86_64 (own work dir)
 # or step by step: deps | sdk | fetch | engine | app | package
 ```
 
@@ -45,13 +47,16 @@ Google's manifest), installs the pinned NDK/SDK packages with `sdkmanager`,
 fetches the pinned Collabora Online monorepo tag and refuses to continue unless
 the commit and the `engine/` tree hash match `VERSIONS`. External libraries are
 fetched by the engine's own build and checked against the SHA-256 sums in its
-`download.lst`. Output: `_work/out/lockleaf-office-engine-arm64-v8a.zip`,
-`SHA256SUMS` and `SIZES.md`.
+`download.lst`. Output: `_work/out/lockleaf-office-engine-<abi>.zip`,
+`SHA256SUMS` and `SIZES-<abi>.md`.
 
-On CI a cold build takes longer than the 6-hour job limit. The job stops the
+On CI each ABI builds in its own job with its own ccache. A cold build may take
+longer than the 6-hour job limit. The job stops the
 build after 300 minutes, saves the compiler cache (ccache) and dispatches a
 follow-up run that continues from the cache, up to three times. A release
-`engine-v0.1-<commit>` is published only when a build completes.
+`engine-v0.2-<commit>` (one zip per ABI and one `SHA256SUMS`) is published only
+when both ABIs complete in the same run. Fetch one ABI with
+`tools/fetch-office-engine.ps1 -Tag <tag> -Abi x86_64 -ExpectedSha256 <pin>`.
 
 ## Licence
 

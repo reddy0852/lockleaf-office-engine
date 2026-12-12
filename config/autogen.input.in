@@ -1,7 +1,7 @@
 --with-android-ndk=@NDK@
 --with-android-sdk=@SDK@
 --with-external-tar=@TARBALLS@
---host=aarch64-linux-android
+--host=@HOST@
 --with-android-api-level=21
 --with-android-package-name=com.collabora.libreoffice
 --with-vendor=Lockleaf

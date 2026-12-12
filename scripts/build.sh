@@ -3,13 +3,15 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 #
-# Builds the office engine for Lockleaf (arm64-v8a): the Collabora fork of
+# Builds the office engine for Lockleaf (one Android ABI per run, see
+# ANDROID_ABIS in VERSIONS): the Collabora fork of
 # LibreOffice core ("engine"), then the Collabora Online Android library with
 # its browser UI, and packages the result.
 #
 # Usage: scripts/build.sh [all|deps|sdk|fetch|engine|app|package]
 #
 # Environment:
+#   ANDROID_ABI=<abi>     arm64-v8a (default) or x86_64; one ABI per WORK dir
 #   WORK=<dir>            work directory (default: <repo>/_work)
 #   INSTALL_DEPS=1        apt-get install the host packages (needs sudo)
 #   BUILD_DEADLINE=<epoch seconds>  stop the engine/app build cleanly before
@@ -24,6 +26,13 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # shellcheck source=../VERSIONS
 source "$ROOT/VERSIONS"
+
+ANDROID_ABI=${ANDROID_ABI:-arm64-v8a}
+case " $ANDROID_ABIS " in *" $ANDROID_ABI "*) ;; *) echo "ERROR: ANDROID_ABI=$ANDROID_ABI not in ANDROID_ABIS ($ANDROID_ABIS)" >&2; exit 1;; esac
+case "$ANDROID_ABI" in
+  arm64-v8a) ENGINE_HOST=aarch64-linux-android ;;
+  x86_64)    ENGINE_HOST=x86_64-linux-android ;;
+esac
 
 WORK=${WORK:-$ROOT/_work}
 SRC=$WORK/src
@@ -179,6 +188,11 @@ step_fetch() {
   tree=$(git -C "$SRC" rev-parse HEAD:engine)
   [ "$tree" = "$ENGINE_TREE" ] || die "engine tree $tree != pinned $ENGINE_TREE"
   echo "Verified $COOL_TAG = $COOL_COMMIT (engine tree $ENGINE_TREE)"
+  # One source/build tree per ABI: the Online configure is not redone on change.
+  if [ -f "$SRC/.lockleaf-abi" ] && [ "$(cat "$SRC/.lockleaf-abi")" != "$ANDROID_ABI" ]; then
+    die "$SRC was built for $(cat "$SRC/.lockleaf-abi"); use a separate WORK for $ANDROID_ABI"
+  fi
+  echo "$ANDROID_ABI" > "$SRC/.lockleaf-abi"
 
   # Our patches, applied once (idempotent).
   local p
@@ -197,7 +211,7 @@ step_fetch() {
 step_engine() {
   local eng=$SRC/engine t0=$SECONDS
   local input
-  input=$(sed -e "s|@NDK@|$NDK|" -e "s|@SDK@|$SDK|" -e "s|@TARBALLS@|$TARBALLS|" \
+  input=$(sed -e "s|@HOST@|$ENGINE_HOST|" -e "s|@NDK@|$NDK|" -e "s|@SDK@|$SDK|" -e "s|@TARBALLS@|$TARBALLS|" \
     "$ROOT/config/autogen.input.in")
   if [ ! -f "$eng/config_host.mk" ] || [ "$input" != "$(cat "$eng/autogen.input" 2>/dev/null)" ]; then
     log "Configuring engine (LibreOffice core)"
@@ -214,6 +228,9 @@ step_engine() {
     case "$bt" in *" $f "*) bad="$bad $f";; esac
   done
   [ -z "$bad" ] || die "engine configuration enables forbidden features:$bad"
+  local abi
+  abi=$(sed -n 's/^export ANDROID_APP_ABI=//p' "$eng/config_host.mk")
+  [ "$abi" = "$ANDROID_ABI" ] || die "engine configured for ABI '$abi', expected $ANDROID_ABI"
   log "Building engine"
   # NSPR (inside the NSS external) is configured with host == target for Android,
   # so without HOST_CC it builds its host helper program config/now with the NDK
@@ -270,7 +287,7 @@ step_package() {
   [ -n "$aar" ] || die "no release AAR found under $SRC/android/build/lib/outputs/aar"
   local name=lockleaf-office-engine-$ANDROID_ABI
   local pkg=$OUT/$name
-  rm -rf "$pkg" "$OUT/$name.zip" "$OUT/SHA256SUMS"
+  rm -rf "$pkg" "$OUT/$name.zip" "$OUT/SHA256SUMS" "$OUT/SIZES-$ANDROID_ABI.md"
   mkdir -p "$pkg/aar" "$pkg/licenses"
   unzip -q "$aar" -d "$pkg/aar"
   # Strip native libraries (the AAR keeps symbols; the APK build would strip them).
@@ -287,6 +304,7 @@ step_package() {
   {
     echo "build_repo_commit=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
     echo "source_commit=$COOL_COMMIT"
+    echo "android_abi=$ANDROID_ABI"
     echo "built_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   } > "$pkg/BUILDINFO"
 
@@ -317,7 +335,7 @@ step_package() {
   # Also record the unstripped engine library size.
   local u=$SRC/engine/android/obj/local/$ANDROID_ABI/liblo-native-code.so
   [ -f "$u" ] && echo "| liblo-native-code.so unstripped (not shipped) | $(stat -c %s "$u") | $(human "$(stat -c %s "$u")") |" >> "$r"
-  cp "$r" "$OUT/SIZES.md"
+  cp "$r" "$OUT/SIZES-$ANDROID_ABI.md"
   (cd "$OUT" && sha256sum "$name.zip" > SHA256SUMS)
   cat "$r"; cat "$OUT/SHA256SUMS"
 }

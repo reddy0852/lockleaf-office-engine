@@ -6,14 +6,16 @@
   Downloads a Lockleaf office engine release, verifies its SHA-256 and extracts it.
 
 .DESCRIPTION
-  Downloads the release assets (engine zip + SHA256SUMS) of the given tag from the
+  Downloads one release asset (the engine zip of one ABI) and SHA256SUMS of the given tag from the
   GitHub repository reddy0852/lockleaf-office-engine, checks the zip against
   SHA256SUMS (and against -ExpectedSha256 when given, which should be the value
-  pinned in the Lockleaf repository), then extracts it into -Destination.
+  pinned in the Lockleaf repository), then extracts it into -Destination\<Tag>. Each zip holds one folder
+  lockleaf-office-engine-<abi>, so both ABIs of a tag can sit side by side.
+  Pick the ABI with -Abi (arm64-v8a or x86_64) or name the asset with -Asset.
   Uses `gh` when it is installed and logged in, otherwise Invoke-WebRequest.
 
 .EXAMPLE
-  powershell -File tools/fetch-office-engine.ps1 -Tag engine-v0.1-abc1234 `
+  powershell -File tools/fetch-office-engine.ps1 -Tag engine-v0.2-abc1234 -Abi x86_64 `
       -ExpectedSha256 0123...cdef -Destination third_party/collabora/out
 #>
 [CmdletBinding()]
@@ -23,15 +25,18 @@ param(
     [string]$ExpectedSha256 = '',
     [string]$Repo = 'reddy0852/lockleaf-office-engine',
     [string]$Asset = 'lockleaf-office-engine-arm64-v8a.zip',
+    [ValidateSet('', 'arm64-v8a', 'x86_64')][string]$Abi = '',
     [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+if ($Abi) { $Asset = "lockleaf-office-engine-$Abi.zip" }
 $Destination = [System.IO.Path]::GetFullPath($Destination)
 $target = Join-Path $Destination $Tag
-if ((Test-Path $target) -and -not $Force) {
-    Write-Host "Already extracted: $target (use -Force to replace)"
+$extracted = Join-Path $target ([System.IO.Path]::GetFileNameWithoutExtension($Asset))
+if ((Test-Path $extracted) -and -not $Force) {
+    Write-Host "Already extracted: $extracted (use -Force to replace)"
     exit 0
 }
 
@@ -65,11 +70,12 @@ try {
         Write-Warning "No -ExpectedSha256 given: only checked against the release's own SHA256SUMS. Pin $actual in the repository."
     }
 
-    if (Test-Path $target) { Remove-Item -Recurse -Force $target }
+    if (Test-Path $extracted) { Remove-Item -Recurse -Force $extracted }
     New-Item -ItemType Directory -Path $target -Force | Out-Null
     Expand-Archive -Path $zip -DestinationPath $target
+    if (-not (Test-Path $extracted)) { throw "zip did not contain the expected folder $extracted" }
     Write-Host "OK  $Asset  sha256=$actual"
-    Write-Host "Extracted to $target"
+    Write-Host "Extracted to $extracted"
 }
 finally {
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue

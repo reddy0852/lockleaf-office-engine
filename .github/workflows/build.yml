@@ -1,7 +1,10 @@
-# Builds the Lockleaf office engine (arm64-v8a) with scripts/build.sh.
-# A cold build does not fit the 6-hour job limit, so the build stops itself
+# Builds the Lockleaf office engine with scripts/build.sh, one job per Android
+# ABI (arm64-v8a, x86_64; decision D-036), each with its own ccache.
+# A cold build may not fit the 6-hour job limit, so the build stops itself
 # before the limit, saves ccache, and the "continue" job dispatches the next
 # run (at most `chain` times); each run continues from the cache.
+# A release (one zip per ABI + one SHA256SUMS) is published only when every
+# ABI completed in the same run.
 name: build
 
 on:
@@ -27,11 +30,20 @@ env:
 
 jobs:
   build:
+    name: build (${{ matrix.abi }})
     runs-on: ubuntu-24.04
     timeout-minutes: 355
-    outputs:
-      incomplete: ${{ steps.build.outputs.incomplete }}
-      complete: ${{ steps.build.outputs.complete }}
+    strategy:
+      fail-fast: false   # an ABI that fails must not stop the other one mid-build
+      matrix:
+        include:
+          - abi: arm64-v8a
+            # caches made before the per-ABI keys were all arm64-v8a
+            legacy_restore_key: ccache-
+          - abi: x86_64
+            legacy_restore_key: ccache-x86_64-
+    env:
+      ANDROID_ABI: ${{ matrix.abi }}
     steps:
       - name: Set deadline (stop building after 300 min, leaving time to save the cache)
         run: echo "BUILD_DEADLINE=$(( $(date +%s) + 300*60 ))" >> "$GITHUB_ENV"
@@ -77,10 +89,11 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.WORK }}/ccache
-          key: ccache-${{ steps.keys.outputs.inputs }}-${{ github.run_id }}
+          key: ccache-${{ matrix.abi }}-${{ steps.keys.outputs.inputs }}-${{ github.run_id }}
           restore-keys: |
-            ccache-${{ steps.keys.outputs.inputs }}-
-            ccache-
+            ccache-${{ matrix.abi }}-${{ steps.keys.outputs.inputs }}-
+            ccache-${{ matrix.abi }}-
+            ${{ matrix.legacy_restore_key }}
 
       - name: Disk before build
         run: df -h / "$GITHUB_WORKSPACE"; free -m; nproc
@@ -95,13 +108,23 @@ jobs:
           bash scripts/build.sh all
           rc=$?
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
-          if [ "$rc" = 75 ]; then echo "incomplete=true" >> "$GITHUB_OUTPUT"; fi
           if [ "$rc" = 0 ]; then echo "complete=true" >> "$GITHUB_OUTPUT"; fi
+          mkdir -p status && echo "$rc" > "status/${ANDROID_ABI}"
           df -h /
           exit "$rc"
 
+      - name: Record build status (read by the continue job)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: status-${{ matrix.abi }}
+          path: status
+          retention-days: 7
+          if-no-files-found: ignore
+
       - name: Save external tarballs
         if: always() && steps.tarballs.outputs.cache-hit != 'true'
+        continue-on-error: true   # both ABI jobs may try to save the same key
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.WORK }}/tarballs
@@ -112,7 +135,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.WORK }}/ccache
-          key: ccache-${{ steps.keys.outputs.inputs }}-${{ github.run_id }}
+          key: ccache-${{ matrix.abi }}-${{ steps.keys.outputs.inputs }}-${{ github.run_id }}
 
       - name: Collect logs
         if: always()
@@ -130,7 +153,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: logs-${{ github.run_id }}
+          name: logs-${{ github.run_id }}-${{ matrix.abi }}
           path: logs-out
           retention-days: 30
 
@@ -138,53 +161,81 @@ jobs:
         if: steps.build.outputs.complete == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: engine-package
+          name: engine-package-${{ matrix.abi }}
           path: |
             ${{ env.WORK }}/out/*.zip
             ${{ env.WORK }}/out/SHA256SUMS
-            ${{ env.WORK }}/out/SIZES.md
+            ${{ env.WORK }}/out/SIZES-*.md
           retention-days: 30
           compression-level: 0
 
   continue:
     needs: build
-    if: always() && needs.build.outputs.incomplete == 'true' && (inputs.chain || '3') != '0'
+    # Chain only if at least one ABI stopped at the deadline (rc 75) and none
+    # failed for another reason.
+    if: always() && needs.build.result == 'failure' && (inputs.chain || '3') != '0'
     runs-on: ubuntu-24.04
     permissions:
       actions: write
     steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: status-*
+          path: status
+          merge-multiple: true
       - name: Dispatch the next run (continues from ccache)
         env:
           GH_TOKEN: ${{ github.token }}
           CHAIN: ${{ inputs.chain || '3' }}
         run: |
+          incomplete=0
+          for abi in arm64-v8a x86_64; do
+            rc=$(cat "status/$abi" 2>/dev/null || echo missing)
+            echo "$abi: rc=$rc"
+            case "$rc" in
+              0) ;;
+              75) incomplete=1 ;;
+              *) echo "$abi failed (rc=$rc); not chaining"; exit 0 ;;
+            esac
+          done
+          [ "$incomplete" = 1 ] || { echo "nothing to continue"; exit 0; }
           next=$(( CHAIN - 1 ))
           gh workflow run build.yml -R "$GITHUB_REPOSITORY" --ref main -f chain="$next"
 
   release:
     needs: build
-    if: needs.build.outputs.complete == 'true' && github.ref == 'refs/heads/main'
+    if: needs.build.result == 'success' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: engine-package
+          pattern: engine-package-*
           path: pkg
       - name: Verify and publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd pkg
+          rm -f SHA256SUMS
+          for abi in arm64-v8a x86_64; do
+            d="engine-package-$abi"
+            [ -f "$d/lockleaf-office-engine-$abi.zip" ] || { echo "missing $abi package"; exit 1; }
+            (cd "$d" && sha256sum -c SHA256SUMS)
+            mv "$d/lockleaf-office-engine-$abi.zip" .
+            cat "$d/SHA256SUMS" >> SHA256SUMS
+          done
           sha256sum -c SHA256SUMS
-          tag="engine-v0.1-${GITHUB_SHA::7}"
+          tag="engine-v0.2-${GITHUB_SHA::7}"
           {
-            echo "Office engine build for Lockleaf (arm64-v8a), built by run ${GITHUB_RUN_ID} from ${GITHUB_SHA}."
+            echo "Office engine build for Lockleaf (arm64-v8a and x86_64), built by run ${GITHUB_RUN_ID} from ${GITHUB_SHA}."
             echo
-            echo "Not affiliated with Collabora Productivity or The Document Foundation. MPL-2.0; see licenses/ inside the zip."
+            echo "Not affiliated with Collabora Productivity or The Document Foundation. MPL-2.0; see licenses/ inside each zip."
             echo
-            cat SIZES.md
+            cat engine-package-arm64-v8a/SIZES-arm64-v8a.md
+            echo
+            cat engine-package-x86_64/SIZES-x86_64.md
           } > notes.md
           if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $tag already exists; not overwriting."
