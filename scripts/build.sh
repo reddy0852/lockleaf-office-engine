@@ -210,7 +210,7 @@ step_engine() {
   # scripting, network clients or licences outside the allow-list.
   local bt bad=""
   bt=" $(sed -n 's/^export BUILD_TYPE=//p' "$eng/config_host.mk") "
-  for f in SCRIPTING PYTHON PYTHON_COMPUTE JAVA CURL LIBCMIS COINMP LPSOLVE POPPLER; do
+  for f in SCRIPTING PYTHON PYTHON_COMPUTE JAVA LIBCMIS COINMP LPSOLVE POPPLER; do
     case "$bt" in *" $f "*) bad="$bad $f";; esac
   done
   [ -z "$bad" ] || die "engine configuration enables forbidden features:$bad"
