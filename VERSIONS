@@ -38,5 +38,6 @@ JDK_MAJOR=21
 # makes from $(shell ...); make 4.3 passes the jobserver as pipe fds that those
 # children cannot use, and its "jobserver unavailable" warning ends up in a
 # make variable ("multiple target patterns"). 4.4's fifo jobserver avoids it.
-GNU_MAKE_URL=https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz
+# Tried in order; every copy must match GNU_MAKE_SHA256.
+GNU_MAKE_URLS="https://ftpmirror.gnu.org/gnu/make/make-4.4.1.tar.gz https://mirrors.kernel.org/gnu/make/make-4.4.1.tar.gz https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz"
 GNU_MAKE_SHA256=dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3

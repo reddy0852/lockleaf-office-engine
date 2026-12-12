@@ -124,8 +124,12 @@ step_make() {
     log "Building GNU make 4.4.1"
     local tgz=$WORK/tools/make-4.4.1.tar.gz
     mkdir -p "$WORK/tools"
-    curl -fsSL --retry 3 -o "$tgz" "$GNU_MAKE_URL"
-    echo "$GNU_MAKE_SHA256  $tgz" | sha256sum -c -
+    local u ok=""
+    for u in $GNU_MAKE_URLS; do
+      if curl -fsSL --connect-timeout 20 --max-time 300 --retry 2 -o "$tgz" "$u"          && echo "$GNU_MAKE_SHA256  $tgz" | sha256sum -c -; then ok=1; break; fi
+      echo "download or checksum failed: $u"
+    done
+    [ -n "$ok" ] || die "could not fetch GNU make 4.4.1 with the pinned SHA-256"
     rm -rf "$WORK/tools/make-src"; mkdir -p "$WORK/tools/make-src"
     tar -xzf "$tgz" -C "$WORK/tools/make-src" --strip-components=1
     (cd "$WORK/tools/make-src" && ./configure -q --prefix="$prefix" --without-guile && ./build.sh >/dev/null && ./make install >/dev/null)
