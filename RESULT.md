@@ -46,6 +46,29 @@ Online configure: `--enable-androidapp --with-android-abi=arm64-v8a
 --disable-branding --with-app-name=Lockleaf --with-vendor=Lockleaf`. Feedback,
 welcome, infobar and help URLs are empty by default (features off).
 
+Browser UI patches (S4 prep, `patches/online/0004`-`0008`, each with a
+description at its top) remove the remote services and rebrand the UI; see the
+table below. Collabora has no build switch for the AI assistant, Zotero, eID
+Easy or the Help-menu links, so they are left out of the Android `bundle.js`
+(0004) and turned off at their gates (0005, 0006); the integrator settings
+dialog is not built for Android. `build.sh` packages only what the app page
+loads (as upstream's own install step does: no per-module `src/` copies except
+the two workers, no server test/admin pages, no separate `l10n-all.js`) and
+then **fails the build** if the shipped `assets/dist`:
+
+- contains a removed endpoint anywhere (case-insensitive: AI provider APIs
+  incl. `api.openai.com`, `api.mistral.ai`, `api.groq.com`, `together.xyz`;
+  `zotero.org`, `eideasy.com`, `collaboraoffice.*`, `collaboraonline.com`,
+  `libreoffice.org`, `documentfoundation.org`; CSS comments ignored),
+- names the vendor or a removed service in UI text (`Collabora`, `LibreOffice`,
+  `Zotero`, `eID Easy`, `OpenAI`, `Mistral`, `Groq`, `Together AI`,
+  `Anthropic`), checked in every string literal of every script with the
+  TypeScript parser (`scripts/check-ui-strings.js`; identifiers such as
+  `zoteroaddnote` and comments are not UI text) and in the HTML text,
+- has a file named like a vendor logo (`*collabora*`, `*libreoffice*`).
+
+Licence, copyright, credits and notice files are exempt.
+
 ## Network features found (status)
 
 | Feature | Where | Status |
@@ -54,11 +77,15 @@ welcome, infobar and help URLs are empty by default (features off).
 | User feedback popup | browser UI, `FEEDBACK_URL` | **off**: empty URL |
 | Welcome / release-notes slideshow | browser UI, `WELCOME_URL` | **off**: empty URL; local `welcome.svg` only |
 | Infobar (remote banner) | browser UI, `INFOBAR_URL` | **off**: empty URL |
-| About / product info link (`INFO_URL`, default collaboraoffice.org) | browser UI about dialog | **patch later**: replace with Lockleaf About (S-100) |
-| AI assistant / AI chat sidebar (OpenAI, Mistral, Groq, Together endpoints) | `Control.AIChatSidebar.ts`, `Notebookbar.AIAssistantTab.ts` | **remove in fork** (S-100); not reachable without server config, but code ships |
-| Zotero citations (`api.zotero.org`) | `Control.Zotero.js`, Writer References tab | **remove in fork** |
-| Electronic signature (eID Easy, `id.eideasy.com`) | `Control.ESignature.ts` | **remove in fork** |
-| WOPI / server connection, document sharing, remote templates | `Map.WOPI.js`, `ServerConnectionService.ts` | unused on mobile (fake socket), **remove / block** with WebView intercept (S-100) |
+| About / product info link (`INFO_URL`, default collaboraoffice.org) | browser UI about dialog | **removed** (patches 0006, 0007): no product link, git hash and server id are plain text, heading "Lockleaf"; version and licence link stay. Lockleaf's own About replaces it later |
+| AI assistant / AI chat sidebar (OpenAI, Mistral, Groq, Together endpoints) | `Control.AIChatSidebar.ts`, `Notebookbar.AIAssistantTab.ts` | **removed** (patches 0004, 0005): not in `bundle.js`, gates return false; the provider list lives only in the integrator settings dialog, which is not built for Android. The kit's AI session (`wsd/AIChatSession.cpp`) is not compiled for Android upstream |
+| Zotero citations (`api.zotero.org`) | `Control.Zotero.js`, Writer References tab | **removed** (0004, 0005): not in `bundle.js`, `zoteroEnabled=false`, menu and tab entries hidden |
+| Electronic signature (eID Easy, `id.eideasy.com`) | `Control.ESignature.ts` | **removed** (0004, 0005): not in `bundle.js`, no popup message handling. Local certificate signing (engine, NSS) stays |
+| WOPI / server connection, document sharing, remote templates | `Map.WOPI.js`, `ServerConnectionService.ts` | **reduced** (0004-0007): the app page's CSP allows no `https:`/`wss:` connections or `https:` frames; integrator settings dialog, server audit dialog, cloud provider list download (`pkgs.collaboraoffice.com`) removed. `Map.WOPI.js` stays (document properties and the fake-socket path need it). Still to do in the Lockleaf shell: WebView request intercept (S-100) |
+| Help menu / Help tab: Forum, Report an issue, Latest Updates, Send Feedback, Server audit | browser UI | **removed** (0006); keyboard shortcuts and the bundled User Manual stay |
+| Calc "Help on this error" (`help.collaboraoffice.com`), presenter console Help (`collaboraonline.com`), FAQ / proxy documentation links | browser UI | **removed** (0006) |
+| Content-control picture from a web URL (`pictureurl`) | kit `ChildSession.cpp` | **refused in the app build** (0007); the engine would download it |
+| Vendor names and logo in the UI (product-name fallbacks, backstage header and logo, translations naming the vendor) | browser UI | **rebranded** (0008): "Lockleaf"; licence / copyright texts unchanged. Engine-side strings (dialog titles from core) are rewritten to the product name in the browser |
 | "Rate this app" (Play Store / web link) | `android/lib/.../RateAppController.java` | **not used**: Lockleaf does not use Collabora's Java activity; drop |
 | Hyperlink clicks open external browser (`HYPERLINK` message) | `LOActivity.java` | **not used** (our own bridge, S-101); our bridge must not open URLs |
 | WebView remote debugging | `LOActivity.java`, `SlideShowActivity.java` | debug-only in our shell (S-102) |

@@ -194,15 +194,18 @@ step_fetch() {
   fi
   echo "$ANDROID_ABI" > "$SRC/.lockleaf-abi"
 
-  # Our patches, applied once (idempotent).
+  # Our patches, applied once (idempotent). A patch that neither applies
+  # cleanly nor is already applied stops the build.
   local p
   for p in "$ROOT"/patches/online/*.patch; do
     [ -e "$p" ] || continue
     if git -C "$SRC" apply --reverse --check "$p" 2>/dev/null; then
       echo "already applied: $(basename "$p")"
-    else
+    elif git -C "$SRC" apply --check "$p"; then
       echo "applying: $(basename "$p")"
       git -C "$SRC" apply "$p"
+    else
+      die "patch does not apply cleanly to $COOL_TAG: $(basename "$p")"
     fi
   done
 }
@@ -280,6 +283,57 @@ step_app() {
 # ---------------------------------------------------------------- package
 human() { numfmt --to=iec-i --suffix=B --format='%.1f' "$1"; }
 
+# Ship only what the app page loads, as upstream's install step does for its
+# server (browser/Makefile.am EXCLUDES): the per-file compiler output under
+# src/ (it holds every module, also the ones our patches leave out of
+# bundle.js) except the two worker scripts loaded by URL, the server's test
+# and admin pages, and l10n-all.js / l10n-settings.js (the app's translations
+# are inside bundle.js; the settings dialog is not built, patch 0004).
+prune_browser_ui() {
+  local d=$1
+  [ -f "$d/bundle.js" ] && [ -f "$d/cool.html" ] || die "browser UI missing in the AAR ($d)"
+  find "$d/src" -type f ! -path "$d/src/app/TaskWorker.js" \
+    ! -path "$d/src/layer/tile/CanvasTileUtils.js" -delete
+  find "$d/src" -type d -empty -delete
+  rm -rf "$d/admin"
+  rm -f "$d"/debug.html "$d"/documents.html "$d"/framed.doc.html "$d"/framed.html \
+    "$d"/load.doc.html "$d"/multidocs.html "$d"/wasm.html "$d"/cypress-multiuser.html \
+    "$d"/*.tsbuildinfo "$d"/l10n-all.js "$d"/l10n-settings.js
+  [ -f "$d/src/app/TaskWorker.js" ] || die "TaskWorker.js missing in the AAR"
+}
+
+# Guard (S-100, RESULT.md "Network features"): the shipped browser UI must not
+# contain the removed remote services or the vendor's names. Licence and
+# credits files are exempt. Prints every hit, then fails.
+check_browser_ui() {
+  local d=$1 bad=0 hosts names
+  hosts='api\.openai\.com|api\.mistral\.ai|api\.groq\.com|api\.together\.xyz|together\.xyz|api\.anthropic\.com|openrouter\.ai|api\.deepseek\.com|api\.fireworks\.ai|generativelanguage\.googleapis\.com|zotero\.org|eideasy\.com|collaboraoffice\.(com|org)|collaboraonline\.com|github\.com/CollaboraOnline|libreoffice\.org|documentfoundation\.org'
+  names='\bCollabora\b|\bLibreOffice|\bZotero|\beID ?Easy|\bOpenAI|\bMistral\b|\bGroq\b|\bTogether AI\b|\bAnthropic\b'
+  local skip='(LICEN[CS]E|COPYING|CREDITS|NOTICE|THIRDPARTY)'
+  log "Checking the browser UI for removed services and vendor names"
+  # 1. Endpoints, anywhere (case-insensitive), CSS comments removed.
+  local f hits
+  while IFS= read -r -d '' f; do
+    case "$(basename "$f")" in *.css) hits=$(perl -0777 -pe 's{/\*.*?\*/}{}gs' "$f" | grep -oiE "$hosts" | sort -u) ;;
+                                *) hits=$(grep -aoiE "$hosts" "$f" | sort -u) ;; esac
+    [ -z "$hits" ] || { echo "forbidden endpoint in ${f#"$d"/}: $(echo $hits)"; bad=1; }
+  done < <(find "$d" -type f \( -name '*.js' -o -name '*.html' -o -name '*.css' -o -name '*.json' -o -name '*.svg' -o -name '*.txt' \) \
+             -print0 | grep -zvE "/[^/]*$skip[^/]*$")
+  # 2. Names in UI text: string literals of every script (comments and
+  #    identifiers such as `zoteroaddnote` are not UI text), text of the HTML.
+  find "$d" -type f -name '*.js' -print0 | xargs -0 node "$ROOT/scripts/check-ui-strings.js" \
+    "$SRC/browser/node_modules/typescript" || bad=1
+  while IFS= read -r -d '' f; do
+    hits=$(perl -0777 -pe 's{<!--.*?-->}{}gs; s{<script\b.*?</script>}{}gis' "$f" | grep -oE "$names" | sort -u)
+    [ -z "$hits" ] || { echo "vendor name in ${f#"$d"/}: $(echo $hits)"; bad=1; }
+  done < <(find "$d" -type f -name '*.html' -print0)
+  # 3. Logos.
+  hits=$(find "$d" -type f \( -iname '*collabora*' -o -iname '*libreoffice*' \) | sed "s|^$d/||")
+  [ -z "$hits" ] || { echo "vendor logo files: $(echo $hits)"; bad=1; }
+  [ "$bad" = 0 ] || die "browser UI contains removed services or vendor names (see above)"
+  echo "browser UI check passed"
+}
+
 step_package() {
   log "Packaging"
   local aar
@@ -290,6 +344,8 @@ step_package() {
   rm -rf "$pkg" "$OUT/$name.zip" "$OUT/SHA256SUMS" "$OUT/SIZES-$ANDROID_ABI.md"
   mkdir -p "$pkg/aar" "$pkg/licenses"
   unzip -q "$aar" -d "$pkg/aar"
+  prune_browser_ui "$pkg/aar/assets/dist"
+  check_browser_ui "$pkg/aar/assets/dist"
   # Strip native libraries (the AAR keeps symbols; the APK build would strip them).
   local strip=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip
   find "$pkg/aar/jni" -name '*.so' -print0 | xargs -0 -r "$strip" --strip-unneeded

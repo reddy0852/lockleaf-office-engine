@@ -1,0 +1,78 @@
+Lockleaf (S-100, S-13): no remote hosts. The app page's Content-Security-
+Policy no longer allows https:/wss: connections, https: frames or images
+from the vendor's site; the backstage never downloads the vendor's cloud
+provider list; in the app build the kit refuses a content-control picture
+given by web URL (the engine would download it). The About heading says
+Lockleaf, and the app page has no product link (INFO_URL defaults to the
+vendor's site).
+
+diff --git a/browser/html/cool.html.m4 b/browser/html/cool.html.m4
+index 6f468524b..ce1357a9c 100644
+--- a/browser/html/cool.html.m4
++++ b/browser/html/cool.html.m4
+@@ -47,7 +47,7 @@ m4_dnl# coolwsd sends the Content-Security-Policy as a header with the page it s
+ m4_dnl# the page from a local file, so the policy is in this meta tag. It comes before every script
+ m4_dnl# and stylesheet, because a meta policy covers only what follows it.
+ m4_ifelse(APP, [true], [m4_ifelse(EMSCRIPTENAPP, [true], [],
+-[<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: m4_ifelse(QTAPP, [true], [qrc: ])'unsafe-eval'; style-src 'self' file:; font-src 'self' file:; img-src 'self' file: data: blob: cool: https://www.collaboraoffice.com/; media-src 'self' file: blob: cool:m4_ifelse(WINDOWSAPP, [true], [ https://coda-media.invalid]); connect-src 'self' file: cool: https: wss:; frame-src 'self' file: blob: https:; object-src 'self' file:">
++[<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: m4_ifelse(QTAPP, [true], [qrc: ])'unsafe-eval'; style-src 'self' file:; font-src 'self' file:; img-src 'self' file: data: blob: cool:; media-src 'self' file: blob: cool:m4_ifelse(WINDOWSAPP, [true], [ https://coda-media.invalid]); connect-src 'self' file: cool:; frame-src 'self' file: blob:; object-src 'self' file:">
+ ])])m4_dnl
+ m4_ifelse(APP, [true],
+ [
+@@ -64,7 +64,7 @@ m4_ifelse(APP, [true],
+ [
+   <input type="hidden" id="init-app-type" value="mobile" />
+   <input type="hidden" id="init-help-file" value="m4_syscmd([cat html/cool-help.html | sed 's/"/\&quot;/g'])" />
+-  <input type="hidden" id="init-product-branding-url" value="INFO_URL" />
++  <input type="hidden" id="init-product-branding-url" value="" />
+ ],
+ [
+   <input type="hidden" id="init-welcome-url" value="%WELCOME_URL%" />
+@@ -255,7 +255,7 @@ m4_ifelse(PREVIEW, [true],
+       <div id="about-dialog" tabIndex="0">
+         <div id="about-dialog-header">
+           <fig id="integrator-logo"></fig>
+-          <h1 id="product-name">Collabora Online</h1>
++          <h1 id="product-name">Lockleaf</h1>
+         </div>
+         <hr/>
+         <div id="about-dialog-container">
+diff --git a/browser/src/control/backstage/CloudProviderList.ts b/browser/src/control/backstage/CloudProviderList.ts
+index daa8895e3..f7656e6cb 100644
+--- a/browser/src/control/backstage/CloudProviderList.ts
++++ b/browser/src/control/backstage/CloudProviderList.ts
+@@ -212,8 +212,8 @@ namespace CloudProviderList {
+ 	) => Promise<FetchReply>;
+ 
+ 	// The published list. The address stays the same, and the file behind it changes.
+-	export const remoteUrl =
+-		'https://pkgs.collaboraoffice.com/downloads/cloudproviders.json';
++	// Lockleaf: no published list; refresh() fails at once (S-100).
++	export const remoteUrl: string = '';
+ 
+ 	// The last downloaded list after validation, stored in the format of the file.
+ 	const cacheKey = 'coda.cloudProviderList';
+@@ -250,6 +250,9 @@ namespace CloudProviderList {
+ 			return null;
+ 		};
+ 
++		// Lockleaf: there is no published list to download (S-100).
++		if (!remoteUrl) return fail('no published list in this build');
++
+ 		let text: string;
+ 		try {
+ 			// no-cache makes the web view ask the server whether its copy is current.
+diff --git a/kit/ChildSession.cpp b/kit/ChildSession.cpp
+index 46bcccbe7..fd5c363e8 100644
+--- a/kit/ChildSession.cpp
++++ b/kit/ChildSession.cpp
+@@ -4751,7 +4751,8 @@ bool ChildSession::contentControlEvent(const StringVector& tokens)
+             try
+             {
+                 URI::decode(name, url);
+-                if (isHttpUrl(url))
++                // Lockleaf: the app never lets the engine fetch a picture from the web (S-100).
++                if (!Util::isMobileApp() && isHttpUrl(url))
+                     arguments = R"({"type":"picture","changed":")" +
+                                 JsonUtil::escapeJSONValue(url) + "\"}";
+             }

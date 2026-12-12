@@ -1,0 +1,186 @@
+Lockleaf: rebrand user-visible strings. Product-name fallbacks say
+Lockleaf instead of Collabora Online / Collabora Office; engine dialog
+titles have LibreOffice / Collabora Office replaced by the product name;
+no vendor logo in the backstage header; translations that name the vendor,
+its products or the removed services (or link to their sites) are left out
+of l10n-all.js. Copyright and licence texts are unchanged.
+
+diff --git a/browser/css/backstage.css b/browser/css/backstage.css
+index 611f005a8..5801aca88 100644
+--- a/browser/css/backstage.css
++++ b/browser/css/backstage.css
+@@ -108,9 +108,7 @@ body:not([data-doctype]) .backstage-view {
+ 	gap: var(--spacing-s);
+ }
+ 
+-.backstage-header-title::before {
+-	background-image: url('images/collabora-office-white.svg');
+-}
++/* Lockleaf: no vendor logo before the backstage title. */
+ 
+ .backstage-header-close {
+ 	display: inline-flex;
+diff --git a/browser/images/collabora-office-white.svg b/browser/images/collabora-office-white.svg
+deleted file mode 100644
+index 0cf7d872e..000000000
+--- a/browser/images/collabora-office-white.svg
++++ /dev/null
+@@ -1 +0,0 @@
+-<svg width="16.23" xmlns="http://www.w3.org/2000/svg" height="22" id="screenshot-34a99d3c-c16d-805b-8007-130189f3c01f" viewBox="0 0 16.23 22" xmlns:xlink="http://www.w3.org/1999/xlink" fill="none" version="1.1"><g id="shape-34a99d3c-c16d-805b-8007-130189f3c01f" width="600" height="250" xml:space="preserve" rx="0" ry="0" style="fill: rgb(0, 0, 0);"><g id="shape-34a99d3c-c16d-805b-8007-130189f3c020"><g class="fills" id="fills-34a99d3c-c16d-805b-8007-130189f3c020"><path d="M0,5.230377197265625L0,16.769622802734375L5.77001953125,11.00042724609375Z" style="stroke: none; stroke-width: 1px; stroke-linecap: butt; stroke-linejoin: miter; stroke-opacity: 1; fill: rgb(255, 255, 255); fill-opacity: 1;"/></g></g><g id="shape-34a99d3c-c16d-805b-8007-130189f3c021"><g class="fills" id="fills-34a99d3c-c16d-805b-8007-130189f3c021"><path d="M5.229248046875,1.1368683772161603e-13L0.369140625,4.86126708984375L6.50830078125,11.00042724609375L0.369140625,17.13958740234375L5.229248046875,22L16.22998046875,11.00042724609375Z" style="stroke: none; stroke-width: 6.00001; stroke-linejoin: round; paint-order: stroke; fill: rgb(255, 255, 255); fill-opacity: 1;"/></g></g></g></svg>
+\ No newline at end of file
+diff --git a/browser/src/app/Socket.ts b/browser/src/app/Socket.ts
+index ca7466004..17efa1d45 100644
+--- a/browser/src/app/Socket.ts
++++ b/browser/src/app/Socket.ts
+@@ -358,7 +358,7 @@ class Socket {
+ 							'{productname}',
+ 							typeof brandProductName !== 'undefined'
+ 								? brandProductName
+-								: 'Collabora Online Development Edition (unbranded)',
++								: 'Lockleaf',
+ 						) + e,
+ 					cmd: 'socket',
+ 					kind: 'failed',
+@@ -2223,7 +2223,7 @@ class Socket {
+ 						'{productname}',
+ 						typeof brandProductName !== 'undefined'
+ 							? brandProductName
+-							: 'Collabora Online Development Edition (unbranded)',
++							: 'Lockleaf',
+ 					);
+ 					msg = msg.replace('{0}', window.expectedServerId);
+ 					msg = msg.replace('{1}', window.routeToken);
+@@ -3079,7 +3079,7 @@ class Socket {
+ 				'{productname}',
+ 				typeof brandProductName !== 'undefined'
+ 					? brandProductName
+-					: 'Collabora Online Development Edition (unbranded)',
++					: 'Lockleaf',
+ 			);
+ 			this._map.fire('infobar', {
+ 				msg: textMsg,
+diff --git a/browser/src/control/Control.LokDialog.js b/browser/src/control/Control.LokDialog.js
+index 26711f9c1..9f2625f27 100644
+--- a/browser/src/control/Control.LokDialog.js
++++ b/browser/src/control/Control.LokDialog.js
+@@ -302,7 +302,7 @@ window.L.Control.LokDialog = window.L.Control.extend({
+ 		}
+ 
+ 		if (e.title && typeof brandProductName !== 'undefined') {
+-			e.title = e.title.replace('Collabora Office', brandProductName);
++			e.title = e.title.replace(/Collabora Office|LibreOffice/g, brandProductName);
+ 		}
+ 
+ 		if (e.action === 'created') {
+diff --git a/browser/src/control/CrashReportPrompt.ts b/browser/src/control/CrashReportPrompt.ts
+index 4763784bf..c15276f24 100644
+--- a/browser/src/control/CrashReportPrompt.ts
++++ b/browser/src/control/CrashReportPrompt.ts
+@@ -41,7 +41,7 @@ namespace CrashReportPrompt {
+ 		const closeId = 'crash-report-close';
+ 		let dontAsk = false;
+ 
+-		const productName = (window as any).brandProductName || 'Collabora Office';
++		const productName = (window as any).brandProductName || 'Lockleaf';
+ 
+ 		const finish = () => {
+ 			window.postMobileMessage('crashReportDone' + (dontAsk ? ' dontask' : ''));
+diff --git a/browser/src/control/Toolbar.js b/browser/src/control/Toolbar.js
+index caf7f5325..d0c440f6b 100644
+--- a/browser/src/control/Toolbar.js
++++ b/browser/src/control/Toolbar.js
+@@ -842,7 +842,7 @@ window.L.Map.include({
+ 		if (window.ThisIsAMobileApp) {
+ 			productName = window.MobileAppName;
+ 		} else {
+-			productName = (typeof brandProductName !== 'undefined') ? brandProductName : 'Collabora Online Development Edition (unbranded)';
++			productName = (typeof brandProductName !== 'undefined') ? brandProductName : 'Lockleaf';
+ 		}
+ 
+ 		map.uiManager.showYesNoButton(id + '-box', productName, '', _('OK'), null, null, null, true);
+diff --git a/browser/src/control/backstage/Sidebar.tsx b/browser/src/control/backstage/Sidebar.tsx
+index d0f977f4d..27175acd4 100644
+--- a/browser/src/control/backstage/Sidebar.tsx
++++ b/browser/src/control/backstage/Sidebar.tsx
+@@ -72,7 +72,7 @@ namespace BackstageTemplates {
+   export function header(props: HeaderProps): HTMLElement {
+     return (
+       <div class="backstage-header">
+-        <span class="backstage-header-title">Collabora Office</span>
++        <span class="backstage-header-title">Lockleaf</span>
+         {props.isStarterMode || !props.closeButtonEnabled
+           ? null
+           : closeButton(props.onClose)}
+diff --git a/browser/src/control/onboarding/OnboardingSteps.ts b/browser/src/control/onboarding/OnboardingSteps.ts
+index 380227d5a..9e3b35b07 100644
+--- a/browser/src/control/onboarding/OnboardingSteps.ts
++++ b/browser/src/control/onboarding/OnboardingSteps.ts
+@@ -26,7 +26,7 @@ function getOnboardingSteps(): OnboardingStep[] {
+ 				'{productname}',
+ 				typeof brandProductName !== 'undefined'
+ 					? brandProductName
+-					: 'Collabora Office',
++					: 'Lockleaf',
+ 			),
+ 			text: _(
+ 				'This short tour points out the parts of the screen you will use most.',
+diff --git a/browser/src/layer/marker/ProgressOverlay.js b/browser/src/layer/marker/ProgressOverlay.js
+index 39e6bef2f..8f7138821 100644
+--- a/browser/src/layer/marker/ProgressOverlay.js
++++ b/browser/src/layer/marker/ProgressOverlay.js
+@@ -30,7 +30,7 @@ L.ProgressOverlay = window.L.Layer.extend({
+ 		if (window.ThisIsAMobileApp) {
+ 			productName = window.MobileAppName;
+ 		} else {
+-			productName = (typeof brandProductName !== 'undefined') ? brandProductName : 'Collabora Online Development Edition (unbranded)';
++			productName = (typeof brandProductName !== 'undefined') ? brandProductName : 'Lockleaf';
+ 		}
+ 		if (window.logoURL) {
+ 			this._spinner.style.setProperty(
+diff --git a/browser/src/map/Clipboard.js b/browser/src/map/Clipboard.js
+index eaf0e5149..be70e61da 100644
+--- a/browser/src/map/Clipboard.js
++++ b/browser/src/map/Clipboard.js
+@@ -1751,7 +1751,7 @@ window.L.Clipboard = window.L.Class.extend({
+ 	},
+ 
+ 	_substProductName: function (msg) {
+-		var productName = (typeof brandProductName !== 'undefined') ? brandProductName : 'Collabora Online Development Edition (unbranded)';
++		var productName = (typeof brandProductName !== 'undefined') ? brandProductName : 'Lockleaf';
+ 		return msg.replace('{productname}', productName);
+ 	},
+ 
+diff --git a/browser/util/create-l10n-all-js.py b/browser/util/create-l10n-all-js.py
+index eba5d2b8a..1dd926110 100644
+--- a/browser/util/create-l10n-all-js.py
++++ b/browser/util/create-l10n-all-js.py
+@@ -11,8 +11,20 @@
+ import argparse
+ import json
+ import os
++import re
+ import sys
+ 
++# Lockleaf: leave out translations that name the vendor, its products or the
++# removed remote services (AI providers, Zotero, eID Easy), or link to their
++# sites. The UI no longer uses such strings; a translation that adds a name
++# is shown in English instead.
++LOCKLEAF_DROP = re.compile(
++    r"\bCollabora\b|\bLibreOffice|\bZotero|\beID ?Easy|\bOpenAI|\bMistral\b"
++    r"|\bGroq\b|\bTogether AI\b|\bAnthropic\b"
++    r"|(?i:collaboraoffice\.|collaboraonline\.|libreoffice\.org|zotero\.org|eideasy\.com"
++    r"|api\.openai\.com|api\.mistral\.ai|api\.groq\.com|api\.together\.xyz)"
++)
++
+ # Base path: two levels up from this script 
+ BASE_PATH = os.path.dirname(os.path.dirname(__file__)) + "/"
+ 
+@@ -85,6 +97,8 @@ def insert(*relfiles):
+             else:
+                 seen_in[k] = rel
+ 
++            if LOCKLEAF_DROP.search(k) or LOCKLEAF_DROP.search(json.dumps(v, ensure_ascii=False)):
++                continue
+             merged[k] = v
+ 
+     # Stable output 

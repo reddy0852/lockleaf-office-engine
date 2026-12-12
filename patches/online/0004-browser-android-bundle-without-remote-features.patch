@@ -1,0 +1,90 @@
+Lockleaf (S-100): leave the remote-service features out of the Android
+app's bundle.js: AI assistant (chat sidebar, first-use notice, notebookbar
+tab), Zotero citations, eID Easy e-signature, server audit dialog, feedback
+popup, welcome / release-notes dialog and server version bar. The modules
+still compile (tsc builds the whole project); only bundle.js omits them, and
+every remaining use is behind a check (patch 0005 / 0006). The integrator
+settings dialog (admin-bundle.js, adminIntegratorSettings.html), whose AI,
+Zotero and signing sections reach remote services, is not built for Android.
+
+diff --git a/browser/Makefile.am b/browser/Makefile.am
+index 860352062..bd082d3d0 100644
+--- a/browser/Makefile.am
++++ b/browser/Makefile.am
+@@ -732,10 +732,7 @@ COOL_JS_LST =\
+ 	src/dom/DomEvent.Pointer.js \
+ 	src/map/handler/Map.Keyboard.js \
+ 	src/map/handler/Map.KeyboardShortcuts.ts \
+-	src/map/handler/Map.Welcome.js \
+-	src/map/handler/Map.Feedback.js \
+ 	src/map/handler/Map.Settings.ts \
+-	src/map/handler/Map.VersionBar.js \
+ 	src/dom/DomEvent.MultiClick.js \
+ 	src/map/handler/Map.Print.js \
+ 	src/map/handler/Map.SlideShow.js \
+@@ -766,14 +763,9 @@ COOL_JS_LST =\
+ 	src/control/Control.Tabs.js \
+ 	src/control/Control.Permission.js \
+ 	src/control/Control.Selection.js \
+-	src/control/Control.ServerAuditDialog.ts \
+ 	src/control/Control.LokDialog.js \
+ 	src/control/Control.AlertDialog.js \
+ 	src/control/Control.Tooltip.js \
+-	src/control/Control.ESignature.ts \
+-	src/control/Control.ESignatureDialog.ts \
+-	src/control/Control.AIChatSidebar.ts \
+-	src/control/Control.AIFirstUseNotice.ts \
+ 	src/slideimport/SlideImportSession.ts \
+ 	src/slideimport/SlideLinks.ts \
+ 	src/control/SlideDragGhost.tsx \
+@@ -887,7 +879,6 @@ COOL_JS_LST =\
+ 	src/control/Control.NotebookbarBase.ts \
+ 	src/control/Control.UIManager.ts \
+ 	src/control/Control.DocumentNameInput.js \
+-	src/control/Notebookbar.AIAssistantTab.ts \
+ 	src/control/Notebookbar.WriterReferencesTab.ts \
+ 	src/control/Notebookbar.WriterTableTab.ts \
+ 	src/control/Notebookbar.TableDesignTabBase.ts \
+@@ -939,7 +930,6 @@ COOL_JS_LST =\
+ 	src/control/Control.FormulaAutoCompletePopup.ts \
+ 	src/control/Control.AutoFillPreviewTooltip.ts \
+ 	src/control/Control.AddressInputField.ts \
+-	src/control/Control.Zotero.js \
+ 	src/control/Permission.js \
+ 	src/control/Toolbar.js \
+ 	src/control/Signing.js \
+@@ -1211,6 +1201,16 @@ all-local: build-cool $(MOCHA_JS_DIR)/main.js
+ 
+ ADMIN_BUNDLE = $(DIST_FOLDER)/admin-bundle.js
+ 
++# Lockleaf: the Android app has no integrator settings dialog (its AI, Zotero
++# and signing sections reach remote services); the app owns its settings.
++if ENABLE_ANDROIDAPP
++LOCKLEAF_SETTINGS_DIALOG =
++LOCKLEAF_SETTINGS_DIALOG_HTML =
++else
++LOCKLEAF_SETTINGS_DIALOG = $(ADMIN_BUNDLE)
++LOCKLEAF_SETTINGS_DIALOG_HTML = adminIntegratorSettings
++endif
++
+ if ENABLE_WASM
+ $(DIST_FOLDER)/online%: ../wasm/online%
+ 	@mkdir -p $(dir $@)
+@@ -1285,7 +1285,7 @@ build-cool: \
+ 	$(COOL_VIDEO_BACKGROUNDS_DST) \
+ 	$(JQUERY_LIGHTNESS_DIST_IMAGES) \
+ 	$(JQUERY_MINIFIED_DIST_IMAGES) \
+-	$(ADMIN_BUNDLE) \
++	$(LOCKLEAF_SETTINGS_DIALOG) \
+ 	$(DIST_FOLDER)/bundle.css \
+ 	$(DIST_FOLDER)/device-mobile.css \
+ 	$(DIST_FOLDER)/device-tablet.css \
+@@ -1305,7 +1305,7 @@ build-cool: \
+ 	$(TEMPLATE_MANIFEST) \
+ 	$(COOL_ADMIN_TEMPLATE_DST) \
+ 	$(BRANDING_DST) \
+-	adminIntegratorSettings
++	$(LOCKLEAF_SETTINGS_DIALOG_HTML)
+ 	@echo "build cool completed"
+ if APP_HAS_BRANDING
+ 	@if test -d "$(APP_BRANDING_DIR)" ; then cp -a "$(APP_BRANDING_DIR)"/branding* $(DIST_FOLDER)/ ; fi

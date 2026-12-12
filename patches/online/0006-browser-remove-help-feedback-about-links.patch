@@ -1,0 +1,246 @@
+Lockleaf (S-100): remove Help / About UI that opens the vendor's websites:
+Forum, Report an issue, Latest Updates, Send Feedback and Server audit in
+the menus and the Help tab; "Help on this error" (online help) in Calc's
+formula error menu; the presenter console Help link; the About dialog's
+link to the vendor's code browser and the server discovery link; the FAQ
+and proxy documentation links. Keyboard shortcuts, the local User Manual
+and the licence link in About stay.
+
+diff --git a/browser/src/app/Util.ts b/browser/src/app/Util.ts
+index 9afe131a1..8f8e1f4cf 100644
+--- a/browser/src/app/Util.ts
++++ b/browser/src/app/Util.ts
+@@ -223,7 +223,7 @@ class Util {
+ 		let brandFAQURL =
+ 			typeof brandProductFAQURL !== 'undefined'
+ 				? brandProductFAQURL
+-				: 'https://www.collaboraoffice.org/post/faq/';
++				: ''; // Lockleaf: no vendor FAQ link
+ 		const customWindow = window as any;
+ 		if (customWindow.feedbackUrl && customWindow.buyProductUrl) {
+ 			const integratorUrl = encodeURIComponent(customWindow.buyProductUrl);
+diff --git a/browser/src/canvas/sections/FormulaErrorHelpSection.ts b/browser/src/canvas/sections/FormulaErrorHelpSection.ts
+index ced92ce39..d048c02cf 100644
+--- a/browser/src/canvas/sections/FormulaErrorHelpSection.ts
++++ b/browser/src/canvas/sections/FormulaErrorHelpSection.ts
+@@ -76,28 +76,7 @@ class FormulaErrorHelpSection extends HTMLObjectSection {
+ 		sep.className = 'formula-error-menu-separator';
+ 		menu.appendChild(sep);
+ 
+-		// Help on this error
+-		this.addMenuItem(menu, _('Help on this error'), () => {
+-			// the help site 404s on any locale that is not in this list
+-			// prettier-ignore
+-			const siteLocales = [
+-				'ar', 'ast', 'bg', 'ca', 'ca-valencia',
+-				'cs', 'da', 'de', 'el', 'en-GB', 'en-US',
+-				'eo', 'es', 'et', 'eu', 'fi', 'fr', 'gl',
+-				'he', 'hr', 'hu', 'id', 'is', 'it', 'ja',
+-				'ko', 'lo', 'lt', 'lv', 'nb', 'nl', 'nn',
+-				'pl', 'pt', 'pt-BR', 'ro', 'ru', 'sk', 'sl',
+-				'sq', 'sv', 'tr', 'uk', 'vi', 'zh-CN',
+-				'zh-TW',
+-			];
+-
+-			const uiLocale = window.langParam || 'en-US';
+-			// the UI locale if the site has it, else its bare language, else English
+-			const candidates = [uiLocale, uiLocale.split('-')[0]];
+-			const locale = candidates.find((l) => siteLocales.includes(l)) ?? 'en-US';
+-			const url = `https://help.collaboraoffice.com/latest/${locale}/text/scalc/05/02140000.html?DbPAR=CALC`;
+-			window.open(url, '_blank', 'noopener');
+-		});
++		// Lockleaf: no "Help on this error" entry (it opens the vendor's online help).
+ 
+ 		// Inspect with Function Wizard
+ 		this.addMenuItem(menu, _('Inspect with Function Wizard'), () => {
+diff --git a/browser/src/control/Control.AboutDialog.ts b/browser/src/control/Control.AboutDialog.ts
+index c61071bca..f4aa41a55 100644
+--- a/browser/src/control/Control.AboutDialog.ts
++++ b/browser/src/control/Control.AboutDialog.ts
+@@ -123,7 +123,7 @@ class AboutDialog {
+ 			productName =
+ 				typeof brandProductName === 'string' && brandProductName.length > 0
+ 					? brandProductName
+-					: 'Collabora Online Development Edition (unbranded)';
++					: 'Lockleaf';
+ 		}
+ 
+ 		const productNameElement = content.querySelector(
+@@ -139,14 +139,9 @@ class AboutDialog {
+ 		);
+ 
+ 		// Version
+-		elements.coolwsdVersion.textContent = info.coolwsdVersion;
+-		this.appendSpanAndLink(
+-			elements.coolwsdVersion,
+-			' git hash:\xA0',
+-			`https://gerrit.collaboraoffice.com/plugins/gitiles/online/+log/${info.coolwsdHash}`,
+-			info.coolwsdHash,
+-			info.wsdOptions,
+-		);
++		// Lockleaf: the hash is plain text, not a link to the vendor's code browser.
++		elements.coolwsdVersion.textContent =
++			info.coolwsdVersion + ' git hash:\xA0' + info.coolwsdHash;
+ 
+ 		// Served By and Server ID
+ 		const label = document.createElement('span');
+@@ -160,14 +155,16 @@ class AboutDialog {
+ 		elements.servedBy.appendChild(os);
+ 		elements.servedBy.appendChild(document.createElement('wbr'));
+ 		elements.servedBy.appendChild(document.createTextNode('\xA0'));
+-		this.appendSpanAndLink(
+-			elements.servedBy,
+-			'',
+-			window.makeHttpUrl('/hosting/discovery'),
+-			info.serverId,
+-			'',
+-			'coolwsd-id',
+-		);
++		// Lockleaf: no link to the server's discovery page; the app has no server.
++		if (!window.ThisIsAMobileApp)
++			this.appendSpanAndLink(
++				elements.servedBy,
++				'',
++				window.makeHttpUrl('/hosting/discovery'),
++				info.serverId,
++				'',
++				'coolwsd-id',
++			);
+ 
+ 		// JSDialogs link for debug mode
+ 		if (window.enableDebug) {
+@@ -302,7 +299,7 @@ class AboutDialog {
+ 
+ 		form.addEventListener('click', this.aboutDialogClickHandler.bind(this));
+ 		form.addEventListener('keyup', this.aboutDialogKeyHandler.bind(this));
+-		form.querySelector('#coolwsd-version').querySelector('a').focus();
++		form.querySelector('#coolwsd-version').querySelector('a')?.focus();
+ 		const copyVersionText = _('Copy all version information in English');
+ 		var copyVersion = window.L.DomUtil.create(
+ 			'button',
+diff --git a/browser/src/control/Control.Menubar.ts b/browser/src/control/Control.Menubar.ts
+index 5fb0a7f9c..3e35ad690 100644
+--- a/browser/src/control/Control.Menubar.ts
++++ b/browser/src/control/Control.Menubar.ts
+@@ -98,6 +98,11 @@ interface JQuery {
+  * including building menus, binding events, and updating UI states.
+  */
+ class Menubar extends window.L.Control {
++	// Lockleaf: Help entries that open the vendor's websites or need a server (S-100).
++	static readonly lockleafRemovedItems: string[] = [
++		'forum', 'report-an-issue', 'latestupdates', 'feedback', 'serveraudit',
++	];
++
+ 	// TODO: Some mechanism to stop the need to copy duplicate menus (eg. Help, eg: mobiledrawing)
+ 	options: {
+         initial: MenuItem[];
+@@ -2796,10 +2801,8 @@ class Menubar extends window.L.Control {
+ 			else this._map.welcome.showWelcomeDialog();
+ 		} else if (id === 'feedback' && this._map.feedback) {
+ 			this._map.feedback.showFeedbackDialog();
+-		} else if (id === 'report-an-issue') {
+-			window.open('https://github.com/CollaboraOnline/online/issues', '_blank', 'noopener');
+-		} else if (id === 'forum') {
+-			window.open('https://forum.collaboraonline.com', '_blank', 'noopener');
++		} else if (id === 'report-an-issue' || id === 'forum') {
++			// Lockleaf: no links to the vendor's issue tracker or forum.
+ 		} else if (id === 'inserthyperlink') {
+ 			app.dispatcher.dispatch('hyperlinkdialog');
+ 		} else if (id === 'keyboard-shortcuts' || id === 'online-help') {
+@@ -2960,6 +2963,9 @@ class Menubar extends window.L.Control {
+        * @returns True if visible; otherwise false.
+        */
+ 	private _checkItemVisibility(menuItem: any): boolean {
++		if (Menubar.lockleafRemovedItems.includes(menuItem.id)) {
++			return false;
++		}
+ 		if (window.ThisIsAMobileApp && menuItem.mobileapp === false) {
+ 			return false;
+ 		}
+@@ -3471,6 +3477,8 @@ class Menubar extends window.L.Control {
+ 				return undefined;
+ 			if (item.mobileapp === false && window.ThisIsAMobileApp)
+ 				return undefined;
++			if (Menubar.lockleafRemovedItems.includes(item.id))
++				return undefined;
+ 			if (!item.menu) {
+ 				itemType = 'menuitem';
+ 			} else {
+diff --git a/browser/src/control/Control.NotebookbarWriter.js b/browser/src/control/Control.NotebookbarWriter.js
+index 2e51a4b53..537ec554a 100644
+--- a/browser/src/control/Control.NotebookbarWriter.js
++++ b/browser/src/control/Control.NotebookbarWriter.js
+@@ -559,31 +559,7 @@ window.L.Control.NotebookbarWriter = window.L.Control.Notebookbar.extend({
+ 						}
+ 					]
+ 				},
+-				{ type: 'separator', id: 'help-forum-break', orientation: 'vertical' },
+-				{
+-					'type': 'toolbox',
+-					'children': [
+-						{
+-							'id': 'forum',
+-							'type': 'bigtoolitem',
+-							'text': _('Forum'),
+-							'command': '.uno:ForumHelp',
+-							'accessibility': { focusBack: true, combination: 'C', de: null }
+-						}
+-					]
+-				},
+-				{
+-					'type': 'toolbox',
+-					'children': [
+-						{
+-							'id': 'report-an-issue',
+-							'type': 'bigtoolitem',
+-							'text': _('Report an issue'),
+-							'command': '.uno:ReportIssue',
+-							'accessibility': { focusBack: true, combination: 'K', de: null }
+-						},
+-					]
+-				},
++				// Lockleaf: no Forum / Report an issue buttons (vendor websites).
+ 				hasLatestUpdates ?
+ 					{
+ 						'type': 'toolbox',
+diff --git a/browser/src/errormessages.ts b/browser/src/errormessages.ts
+index 88153f761..d2c12cf43 100644
+--- a/browser/src/errormessages.ts
++++ b/browser/src/errormessages.ts
+@@ -68,7 +68,7 @@ const errorMessages: ErrorMessages = {
+ 		'Your {productname} cluster appear to be mis-configured or scaling rapidly - please contact your system administrator. Continuing with editing may result in multiple users not seeing each other, conflicts in the document storage and/or copy/paste problems. Expected serverId {0} for routeToken {1} but connected to serverId {2}',
+ 	),
+ 	websocketproxyfailure: _(
+-		'Failed to establish socket connection or socket connection closed unexpectedly. The reverse proxy might be misconfigured, please contact the administrator. For more info on proxy configuration please checkout https://sdk.collaboraonline.com/docs/installation/Proxy_settings.html',
++		'Failed to establish socket connection or socket connection closed unexpectedly. The reverse proxy might be misconfigured, please contact the administrator.',
+ 	),
+ 	websocketgenericfailure: _(
+ 		'Failed to establish socket connection or socket connection closed unexpectedly.',
+diff --git a/browser/src/layer/tile/CanvasTileLayer.js b/browser/src/layer/tile/CanvasTileLayer.js
+index 292a30839..45bd6fe47 100644
+--- a/browser/src/layer/tile/CanvasTileLayer.js
++++ b/browser/src/layer/tile/CanvasTileLayer.js
+@@ -1171,7 +1171,8 @@ window.L.CanvasTileLayer = window.L.Layer.extend({
+ 			this._updateColorPalettes(json);
+ 		} else if (textMsg.startsWith('serveraudit:')) {
+ 			var serverAudit = textMsg.substr(12).trim();
+-			if (serverAudit !== 'disabled') {
++			// Lockleaf: the server audit dialog is not built (it links to the vendor's site).
++			if (serverAudit !== 'disabled' && JSDialog.serverAuditDialog) {
+ 				// if isAdminUser property is not set by integration - enable audit dialog for all users
+ 				if (app.isAdminUser !== false) {
+ 					this._map.serverAuditDialog = JSDialog.serverAuditDialog(this._map);
+diff --git a/browser/src/slideshow/PresenterConsole.js b/browser/src/slideshow/PresenterConsole.js
+index 6166b4eea..e6246acbd 100644
+--- a/browser/src/slideshow/PresenterConsole.js
++++ b/browser/src/slideshow/PresenterConsole.js
+@@ -1149,8 +1149,7 @@ class PresenterConsole {
+ 				this._onPresentToAll();
+ 				break;
+ 			case 'help':
+-				// TODO. add help.collaboraonline.com
+-				window.open('https://collaboraonline.com', '_blank', 'noopener');
++				// Lockleaf: no online help (it opened the vendor's website).
+ 				break;
+ 			case 'skip':
+ 				this._onSkipTransitions();

@@ -1,0 +1,172 @@
+Lockleaf (S-100): turn the AI assistant, Zotero and eID Easy off at their
+gates, so nothing reaches the modules patch 0004 leaves out of bundle.js:
+LOUtil.isAIAssistantAvailable/isAIAssistantOn are false and the app has no
+integrator settings dialog (canOpenSettings); the AI configuration from the
+server is ignored; the Zotero plugin is never created (zoteroEnabled=false);
+no eID Easy client and no postMessage from its popup. Map.WOPI's product
+name fallback says Lockleaf.
+
+diff --git a/browser/js/global.js b/browser/js/global.js
+index e3011a3be..c16cea2ba 100644
+--- a/browser/js/global.js
++++ b/browser/js/global.js
+@@ -313,10 +313,8 @@ class InitializerBase {
+ 		window.showAISidebar = false;
+ 		// Match COOL's ai.show_ai_notebookbar default (false).
+ 		window.showAINotebookbar = false;
+-		// Match COOL's zotero.enable default (true). On the desktop the plugin
+-		// is still gated on a user-provided API key (and !isSmallScreenDevice)
+-		// so this only surfaces the feature where it makes sense.
+-		window.zoteroEnabled = true;
++		// Lockleaf: the citation manager plugin (a remote service) is not built.
++		window.zoteroEnabled = false;
+ 		// Match COOL's document_signing.enable default (true). Without this the
+ 		// Sign UI (Backstage entry, notebookbar File-tab button) stays hidden.
+ 		window.documentSigningEnabled = true;
+diff --git a/browser/src/app/LOUtil.ts b/browser/src/app/LOUtil.ts
+index bc5c546dd..9428449b0 100644
+--- a/browser/src/app/LOUtil.ts
++++ b/browser/src/app/LOUtil.ts
+@@ -1212,7 +1212,8 @@ class LOUtil {
+ 	// installed on the map, so map.settings would be undefined.
+ 	public static canOpenSettings(): boolean {
+ 		if (!window.prefs.canPersist) return false;
+-		if (window.ThisIsAMobileApp) return true;
++		// Lockleaf: the app owns its settings; the integrator settings dialog is not built.
++		if (window.ThisIsAMobileApp) return false;
+ 		return !!window.wopiSettingBaseUrl;
+ 	}
+ 
+@@ -1220,14 +1221,9 @@ class LOUtil {
+ 	// either a provider is configured already - centrally in coolwsd.xml, or
+ 	// in the user's own settings - or they can still reach the Options dialog
+ 	// to configure one. A guest can do neither.
++	// Lockleaf: there is no AI assistant (S-100); its code is not in the bundle.
+ 	public static isAIAssistantAvailable(map: any): boolean {
+-		const wopi = map['wopi'];
+-		if (wopi.IsAnonymousUser) return false;
+-		// isAIConfigured starts out as the WOPI value and follows every
+-		// settings change, so a provider the user just removed takes the
+-		// entry point with it on the next rebuild.
+-		if (map.isAIConfigured) return true;
+-		return !wopi.DisableAISettings && LOUtil.canOpenSettings();
++		return false;
+ 	}
+ 
+ 	// The user setting that is 'true' when the user has turned the AI Assistant off.
+@@ -1242,7 +1238,7 @@ class LOUtil {
+ 
+ 	// True when a provider is configured and the user has not turned the AI Assistant off.
+ 	public static isAIAssistantOn(map: any): boolean {
+-		return !!map.isAIConfigured && !LOUtil.isAIAssistantTurnedOff();
++		return false; // Lockleaf: no AI assistant (S-100)
+ 	}
+ 
+ 	public static containsDOMRect(
+diff --git a/browser/src/app/ServerConnectionService.ts b/browser/src/app/ServerConnectionService.ts
+index 92198d122..397553c34 100644
+--- a/browser/src/app/ServerConnectionService.ts
++++ b/browser/src/app/ServerConnectionService.ts
+@@ -70,6 +70,8 @@ class ServerConnectionService {
+ 	// The AI entry points depend on a configured provider, so the notebookbar
+ 	// is rebuilt when that changes its layout.
+ 	private setAIConfigured(configured: boolean) {
++		// Lockleaf: there is no AI assistant (S-100).
++		configured = false;
+ 		// Undefined until the first reply lands, so compare as a boolean.
+ 		if (!!app.map.isAIConfigured === configured) return;
+ 		app.map.isAIConfigured = configured;
+@@ -135,24 +137,7 @@ class ServerConnectionService {
+ 			else JSDialog.AIChatSidebar.hide();
+ 		}
+ 
+-		let zoteroPlugin = app.map.zotero;
+-		const zoteroAPIKey = viewSetting.zoteroAPIKey;
+-		if (
+-			window.zoteroEnabled &&
+-			zoteroAPIKey &&
+-			!zoteroPlugin &&
+-			!window.mode.isSmallScreenDevice()
+-		) {
+-			app.console.debug('ServerConnectionService: initialize Zotero plugin');
+-
+-			zoteroPlugin = window.L.control.zotero(app.map);
+-			zoteroPlugin.apiKey = zoteroAPIKey;
+-
+-			app.map.zotero = zoteroPlugin;
+-			app.map.addControl(zoteroPlugin);
+-
+-			zoteroPlugin.updateUserID();
+-		}
++		// Lockleaf: the citation manager plugin (a remote service) is not built.
+ 	}
+ 
+ 	public onSpecializedUI(docType: string) {
+diff --git a/browser/src/control/Control.UIManager.ts b/browser/src/control/Control.UIManager.ts
+index 8a0c2dee7..e0ad65913 100644
+--- a/browser/src/control/Control.UIManager.ts
++++ b/browser/src/control/Control.UIManager.ts
+@@ -2503,7 +2503,8 @@ class UIManager extends window.L.Control {
+ 			if (serverPrivateInfo) {
+ 				const baseUrl = serverPrivateInfo.ESignatureBaseUrl;
+ 				const clientId = serverPrivateInfo.ESignatureClientId;
+-				if (baseUrl !== undefined && !this.map.eSignature) {
++				// Lockleaf: the electronic signature service client is not built.
++				if (baseUrl !== undefined && !this.map.eSignature && typeof cool.ESignature === 'function') {
+ 					this.map.eSignature = new cool.ESignature(baseUrl, clientId);
+ 				}
+ 			}
+diff --git a/browser/src/map/handler/Map.WOPI.js b/browser/src/map/handler/Map.WOPI.js
+index 01cf396d1..b910910c3 100644
+--- a/browser/src/map/handler/Map.WOPI.js
++++ b/browser/src/map/handler/Map.WOPI.js
+@@ -257,7 +257,7 @@ window.L.Map.WOPI = window.L.Handler.extend({
+ 		var docType = this._map.getDocType();
+ 		var moduleName = moduleByDocType[docType];
+ 
+-		var brand = (typeof brandProductName !== 'undefined' && brandProductName) ? brandProductName : 'Collabora Online';
++		var brand = (typeof brandProductName !== 'undefined' && brandProductName) ? brandProductName : 'Lockleaf';
+ 		var product = moduleName ? brand.replace(/Online$/, moduleName).trim() : brand;
+ 		if (moduleName && product === brand)
+ 			product = brand + ' ' + moduleName;
+@@ -438,16 +438,7 @@ window.L.Map.WOPI = window.L.Handler.extend({
+ 			return true;
+ 		}
+ 
+-		const eSignature = this._map.eSignature;
+-		if (eSignature && eSignature.url === e.origin) {
+-			// The sender is our esign popup, which sends only its signing result.
+-			return (
+-				typeof e.data === 'object' &&
+-				e.data !== null &&
+-				e.data.sender === 'EIDEASY_SINGLE_METHOD_SIGNATURE'
+-			);
+-		}
+-
++		// Lockleaf: no electronic signature popup (remote service) to accept messages from.
+ 		return false;
+ 	},
+ 
+@@ -731,7 +722,7 @@ window.L.Map.WOPI = window.L.Handler.extend({
+ 
+ 		// For all other messages, warn if trying to interact before we are completely loaded
+ 		if (!this._appLoaded) {
+-			window.app.console.error('Collabora Online not loaded yet. Listen for App_LoadingStatus (Document_Loaded) event before using PostMessage API. Ignoring post message \'' + msg.MessageId + '\'.');
++			window.app.console.error('Editor not loaded yet. Listen for App_LoadingStatus (Document_Loaded) event before using PostMessage API. Ignoring post message \'' + msg.MessageId + '\'.');
+ 			return;
+ 		}
+ 
+@@ -1034,13 +1025,6 @@ window.L.Map.WOPI = window.L.Handler.extend({
+ 
+ 			this._sendGoToPageResp(msg.Values.Page, true, pageCount);
+ 		}
+-		else if (msg.sender === 'EIDEASY_SINGLE_METHOD_SIGNATURE') {
+-			// This is produced by the esign popup.
+-			const eSignature = this._map.eSignature;
+-			if (eSignature) {
+-				eSignature.handleSigned(msg);
+-			}
+-		}
+ 	},
+ 
+ 	requestSaveAsName: function(fileName, saveAsFormat, action) {

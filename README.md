@@ -23,10 +23,11 @@ any product built from it.
 |---|---|
 | `VERSIONS` | Pinned source tag and commit, Android SDK/NDK versions, checksums |
 | `config/autogen.input.in` | LibreOffice core (engine) configure options |
-| `patches/online/*.patch` | Our changes to the upstream tree, applied by the build script |
+| `patches/online/*.patch` | Our changes to the upstream tree (build fixes; removal of remote services and rebranding of the browser UI), applied by the build script, which stops if one does not apply cleanly |
 | `scripts/build.sh` | The whole build, on CI or any Ubuntu 24.04 machine |
 | `.github/workflows/build.yml` | CI: build, continue across runs with ccache, publish a release |
 | `tools/fetch-office-engine.ps1` | Downloads a release, checks SHA-256 and extracts it |
+| `scripts/check-ui-strings.js` | Build guard: vendor names or removed services in the shipped UI text fail the build |
 | `RESULT.md` | Measured sizes, build times, licences, network features, problems |
 
 ## Reproduce
